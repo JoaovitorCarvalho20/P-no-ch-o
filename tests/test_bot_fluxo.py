@@ -316,6 +316,15 @@ def test_audio_desligado(ctx):
     assert "desativada" in msg.respostas[-1][0]
 
 
+def test_porteiro_registra_so_o_chat_id_de_estranhos(caplog):
+    import logging
+
+    caplog.set_level(logging.INFO)
+    with pytest.raises(ApplicationHandlerStop):
+        rodar(h.porteiro(DONO)(Upd(effective_chat=Chat(777)), None))
+    assert "chat_id 777" in caplog.text
+
+
 def test_porteiro_silencia_estranhos():
     porteiro = h.porteiro(DONO)
     rodar(porteiro(Upd(effective_chat=Chat(DONO)), None))  # dono passa

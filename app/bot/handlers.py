@@ -84,6 +84,10 @@ def porteiro(owner_chat_id: int):
     async def _porteiro(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         chat = update.effective_chat
         if chat is None or chat.id != owner_chat_id:
+            # registra só o chat_id (nunca o conteúdo): mostra tentativas de estranhos e
+            # permite descobrir o chat_id de uma conta nova do dono
+            if chat is not None:
+                log.info("mensagem ignorada de chat_id %s (não é o dono)", chat.id)
             raise ApplicationHandlerStop
 
     return _porteiro
