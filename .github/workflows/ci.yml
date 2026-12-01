@@ -78,7 +78,7 @@ jobs:
     runs-on: ubuntu-24.04
     environment: producao
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: site
           path: out
