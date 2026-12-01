@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     hora, minuto = (int(x) for x in settings.hora_avisos.split(":"))
     comprovantes.limpar_pendentes(settings.comprovantes_dir)
     app = construir_app(
-        settings.telegram_token, settings.owner_chat_id, conn, settings.hoje,
+        settings.telegram_token, settings.owner_chat_ids, conn, settings.hoje,
         transcritor=transcritor,
         hora_avisos=time(hora, minuto, tzinfo=settings.tz),
         comprovantes_dir=settings.comprovantes_dir,

@@ -8,7 +8,7 @@ import logging
 import secrets
 import sqlite3
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import date
 from html import escape
 from pathlib import Path
@@ -78,12 +78,13 @@ async def _responder(update: Update, texto: str, teclado=None) -> None:
 # --- porteiro -----------------------------------------------------------------------
 
 
-def porteiro(owner_chat_id: int):
-    """Roda antes de tudo (grupo -1). Qualquer chat que não seja o do dono: silêncio."""
+def porteiro(donos: int | Iterable[int]):
+    """Roda antes de tudo (grupo -1). Qualquer chat que não seja de um dono: silêncio."""
+    permitidos = {donos} if isinstance(donos, int) else set(donos)
 
     async def _porteiro(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         chat = update.effective_chat
-        if chat is None or chat.id != owner_chat_id:
+        if chat is None or chat.id not in permitidos:
             # registra só o chat_id (nunca o conteúdo): mostra tentativas de estranhos e
             # permite descobrir o chat_id de uma conta nova do dono
             if chat is not None:

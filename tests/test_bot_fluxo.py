@@ -325,6 +325,25 @@ def test_porteiro_registra_so_o_chat_id_de_estranhos(caplog):
     assert "chat_id 777" in caplog.text
 
 
+def test_porteiro_com_varios_donos():
+    porteiro = h.porteiro([DONO, 99])
+    rodar(porteiro(Upd(effective_chat=Chat(DONO)), None))
+    rodar(porteiro(Upd(effective_chat=Chat(99)), None))  # segunda conta do dono
+    with pytest.raises(ApplicationHandlerStop):
+        rodar(porteiro(Upd(effective_chat=Chat(123)), None))
+
+
+def test_config_varios_donos(monkeypatch):
+    from app.config import load_settings
+
+    monkeypatch.setenv("OWNER_CHAT_ID", "8895195682, 8969671758")
+    s = load_settings()
+    assert s.owner_chat_ids == (8895195682, 8969671758)
+    assert s.owner_chat_id == 8895195682  # o primeiro é o principal (recebe os avisos)
+    monkeypatch.setenv("OWNER_CHAT_ID", "")
+    assert load_settings().owner_chat_id is None
+
+
 def test_porteiro_silencia_estranhos():
     porteiro = h.porteiro(DONO)
     rodar(porteiro(Upd(effective_chat=Chat(DONO)), None))  # dono passa
@@ -337,4 +356,6 @@ def test_porteiro_silencia_estranhos():
 def test_app_constroi_sem_rede(conn_seed):
     app = construir_app("123456:TESTE", DONO, conn_seed, lambda: HOJE)
     assert -1 in app.handlers  # porteiro antes de tudo
+    app2 = construir_app("123456:TESTE", (DONO, 99), conn_seed, lambda: HOJE)
+    assert app2.bot_data["owner"] == DONO  # avisos vão para o primeiro
     assert app.bot_data["conn"] is conn_seed

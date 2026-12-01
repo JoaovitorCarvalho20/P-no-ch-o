@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import date, time
 from pathlib import Path
 
@@ -45,7 +45,7 @@ async def _registrar_comandos(app: Application) -> None:
 
 def construir_app(
     token: str,
-    owner_chat_id: int,
+    donos: int | Sequence[int],
     conn: sqlite3.Connection,
     hoje: Callable[[], date],
     llm: ExtratorLLM | None = None,
@@ -54,11 +54,13 @@ def construir_app(
     comprovantes_dir: Path | None = None,
     db_path: Path | None = None,
 ) -> Application:
-    """`hora_avisos` (com fuso) liga os avisos diários; None desliga (ex.: testes)."""
+    """`donos`: chats que podem usar o bot; o primeiro recebe os avisos automáticos.
+    `hora_avisos` (com fuso) liga os avisos diários; None desliga (ex.: testes)."""
+    donos = (donos,) if isinstance(donos, int) else tuple(donos)
     app = Application.builder().token(token).post_init(_registrar_comandos).build()
     app.bot_data.update(
         conn=conn, hoje=hoje, llm=llm or SemLLM(), transcritor=transcritor,
-        owner=owner_chat_id, hora_avisos=hora_avisos,
+        owner=donos[0], hora_avisos=hora_avisos,
         comprovantes_dir=comprovantes_dir or Path("data/comprovantes"),
         db_path=db_path,
     )
@@ -73,7 +75,7 @@ def construir_app(
         app.job_queue.run_once(h.job_cotacoes, when=20, name="cotacoes-inicio")
         app.job_queue.run_repeating(h.job_cripto, interval=3600, first=300, name="cripto")
 
-    app.add_handler(TypeHandler(Update, h.porteiro(owner_chat_id)), group=-1)
+    app.add_handler(TypeHandler(Update, h.porteiro(donos)), group=-1)
 
     app.add_handler(CommandHandler(["start", "ajuda", "help"], h.ajuda))
     app.add_handler(CommandHandler("hoje", h.hoje_cmd))

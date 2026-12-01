@@ -21,7 +21,13 @@ def _caminho(valor: str) -> Path:
 @dataclass(frozen=True)
 class Settings:
     telegram_token: str
-    owner_chat_id: int | None
+    # OWNER_CHAT_ID aceita vários, separados por vírgula: todos usam o bot; o primeiro é o
+    # principal (recebe os avisos automáticos e os alertas de login do painel)
+    owner_chat_ids: tuple[int, ...]
+
+    @property
+    def owner_chat_id(self) -> int | None:
+        return self.owner_chat_ids[0] if self.owner_chat_ids else None
     db_path: Path
     comprovantes_dir: Path
     log_dir: Path
@@ -43,7 +49,7 @@ def load_settings() -> Settings:
     owner = os.getenv("OWNER_CHAT_ID", "").strip()
     return Settings(
         telegram_token=os.getenv("TELEGRAM_TOKEN", "").strip(),
-        owner_chat_id=int(owner) if owner else None,
+        owner_chat_ids=tuple(int(x) for x in owner.replace(" ", "").split(",") if x),
         db_path=_caminho(os.getenv("DB_PATH", "data/financas.db")),
         comprovantes_dir=_caminho(os.getenv("COMPROVANTES_DIR", "data/comprovantes")),
         log_dir=_caminho(os.getenv("LOG_DIR", "logs")),
