@@ -13,7 +13,7 @@ Bot financeiro pessoal no Telegram + painel web (Streamlit). O plano completo, c
 | 4. Fixos automatizados | ✅ avisos diários (vencimento, atraso, reembolso) |
 | 5. Painel | ✅ Streamlit, 6 páginas, tema escuro, funciona no celular |
 | 6. Comprovantes | — |
-| 7. Deploy | 🟡 Docker Compose pronto e testado localmente ([deploy/README.md](deploy/README.md)); falta subir no servidor |
+| 7. Deploy | ✅ Docker Compose no servidor, painel via Tailscale (`:8444`), backup cifrado diário ([deploy/README.md](deploy/README.md)) |
 
 ## Preparar o ambiente
 
