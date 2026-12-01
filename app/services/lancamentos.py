@@ -52,8 +52,12 @@ def lancar(
         raise TypeError("valor_centavos deve ser int")
     if tipo != "ajuste" and valor_centavos <= 0:
         raise ValueError("valor deve ser positivo")
-    if tipo in ("aporte", "resgate") and carteira not in (None, CAIXINHA):
-        raise ValueError("aporte/resgate são sempre lançados na caixinha")
+    if (
+        tipo in ("aporte", "resgate")
+        and carteira not in (None, CAIXINHA)
+        and carteiras.tipo_de(conn, carteira) != "investimento"
+    ):
+        raise ValueError("aporte/resgate só em carteiras de investimento")
 
     if hash_comprovante:
         existente = buscar_por_hash(conn, hash_comprovante)

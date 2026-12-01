@@ -31,7 +31,15 @@ from app.parsers.texto import (
     extrair_valor,
     interpretar,
 )
-from app.services import carteiras, comprovantes, configuracoes, fixos, lancamentos
+from app.services import (
+    atualizacao,
+    carteiras,
+    comprovantes,
+    configuracoes,
+    fixos,
+    investimentos,
+    lancamentos,
+)
 from app.services.carteiras import VA
 from app.services.lancamentos import carteira_padrao
 from app.services.periodo import mes_de
@@ -158,7 +166,11 @@ async def hoje_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def saldo_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await _responder(update, textos.saldo_txt(carteiras.saldos(_conn(context), _hoje(context))))
+    conn, hoje = _conn(context), _hoje(context)
+    saldos = carteiras.saldos(conn, hoje)
+    for p in investimentos.posicoes(conn, hoje):  # investimentos: valor atual, não só o aplicado
+        saldos[p.carteira] = p.valor_bruto_centavos
+    await _responder(update, textos.saldo_txt(saldos))
 
 
 async def mes_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -600,6 +612,141 @@ async def botao_reembolso(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     _, fixo_id, mes = query.data.split(":")
     fixos.marcar_reembolso_enviado(_conn(context), int(fixo_id), mes)
     await query.edit_message_text("📧 Anotado: comprovante enviado. Não lembro mais este mês.")
+
+
+# --- investimentos (Fase 8) ------------------------------------------------------------
+
+
+def _atualizar_com_conexao_propria(db_path: Path, hoje: date, so_cripto: bool = False) -> dict:
+    """Roda numa thread: o SQLite não deixa compartilhar a conexão do bot entre threads."""
+    from app.db import conectar
+
+    conn = conectar(db_path)
+    try:
+        if so_cripto:
+            return {"cripto": atualizacao.atualizar_cripto(conn, hoje)}
+        return atualizacao.atualizar(conn, hoje)
+    finally:
+        conn.close()
+
+
+async def atualizar_cotacoes(context: ContextTypes.DEFAULT_TYPE, so_cripto: bool = False) -> dict:
+    """Job (e uso sob demanda): busca índices/cotações sem travar o bot."""
+    db_path = context.bot_data.get("db_path")
+    if db_path is None:
+        return {}
+    try:
+        return await asyncio.to_thread(
+            _atualizar_com_conexao_propria, db_path, _hoje(context), so_cripto
+        )
+    except Exception as e:
+        log.warning("falha na atualização de cotações: %s", type(e).__name__)
+        return {}
+
+
+async def job_cotacoes(context: ContextTypes.DEFAULT_TYPE) -> None:
+    await atualizar_cotacoes(context)
+
+
+async def job_cripto(context: ContextTypes.DEFAULT_TYPE) -> None:
+    await atualizar_cotacoes(context, so_cripto=True)
+
+
+async def investimentos_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    conn, hoje = _conn(context), _hoje(context)
+    texto = textos.investimentos_txt(
+        investimentos.posicoes(conn, hoje), investimentos.taxa_cdi_anual(conn)
+    )
+    await _responder(update, texto)
+
+
+async def _movimentar(update: Update, context: ContextTypes.DEFAULT_TYPE, tipo: str) -> None:
+    conn, hoje = _conn(context), _hoje(context)
+    comando = "investi" if tipo == "aporte" else "resgatei"
+    try:
+        termo, valor, quantidade = investimentos.separar_argumentos(context.args or [])
+    except ValueError:
+        await _responder(
+            update,
+            f"Use: /{comando} <i>ativo valor [quantidade]</i>\n"
+            f"Ex.: /{comando} caixinha 500 · /{comando} tesouro selic 2029 1000 · "
+            f"/{comando} btc 200 0,00059",
+        )
+        return
+    try:
+        pedido = investimentos.interpretar_ativo(conn, termo)
+    except investimentos.AtivoInexistente as e:
+        texto = f"Não reconheci o ativo “{escape(termo)}”: {escape(str(e))}."
+        if termo.lower().startswith("tesouro"):
+            texto += "\nVou atualizar a lista de títulos do Tesouro; tente de novo em 1 minuto."
+            context.application.create_task(atualizar_cotacoes(context))
+        await _responder(update, texto)
+        return
+    if tipo == "resgate" and pedido.existente is None:
+        await _responder(update, f"Você não tem {escape(pedido.nome)} para resgatar.")
+        return
+
+    ativo = investimentos.obter_ou_criar(conn, pedido)
+    novo = pedido.existente is None
+    investimentos.registrar(
+        conn, ativo, tipo=tipo, data=hoje, valor_centavos=valor, quantidade=quantidade
+    )
+    if novo and ativo["tipo"] == "cripto":  # primeira compra: já busca a cotação
+        await atualizar_cotacoes(context, so_cripto=True)
+        investimentos.preencher_quantidades(conn)
+    p = investimentos.posicao(conn, ativo, hoje)
+    verbo = "Aplicado" if tipo == "aporte" else "Resgatado"
+    linhas = [
+        f"✅ {verbo} {textos.brl_exato(valor)} {'em' if tipo == 'aporte' else 'de'} "
+        f"{escape(ativo['nome'])}" + (" (novo ativo)" if novo else ""),
+        f"Posição: {textos.brl_exato(p.valor_bruto_centavos)}"
+        + (f" · {textos.quantidade_txt(p.quantidade)} un." if p.quantidade else ""),
+        "Use /desfazer se foi engano.",
+    ]
+    linhas += [f"⚠️ {a}" for a in p.avisos]
+    await _responder(update, "\n".join(linhas))
+
+
+async def investi_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await _movimentar(update, context, "aporte")
+
+
+async def resgatei_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await _movimentar(update, context, "resgate")
+
+
+async def saldo_real_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Corrige o valor da caixinha/CDB pelo extrato: vira o novo ponto de partida."""
+    conn, hoje = _conn(context), _hoje(context)
+    args = context.args or []
+    valor = extrair_valor(args[-1]) if args else None
+    termo = " ".join(args[:-1]) or "caixinha"
+    try:
+        pedido = investimentos.interpretar_ativo(conn, termo)
+    except investimentos.AtivoInexistente:
+        pedido = None
+    if valor is None or pedido is None or pedido.existente is None:
+        await _responder(
+            update, "Use: /saldo_real <i>ativo valor</i>\nEx.: /saldo_real caixinha 3.012,45"
+        )
+        return
+    if pedido.tipo != "cdi":
+        await _responder(
+            update,
+            "Tesouro e cripto são calculados por quantidade × cotação; "
+            "ajuste com /investi ou /resgatei informando a quantidade.",
+        )
+        return
+    antes = investimentos.posicao(conn, pedido.existente, hoje)
+    carteiras.informar_saldo(conn, pedido.existente["carteira"], hoje, valor)
+    diferenca = valor - antes.valor_bruto_centavos
+    await _responder(
+        update,
+        f"✅ Saldo de {escape(pedido.nome)} ajustado para {textos.brl_exato(valor)} "
+        f"(o cálculo estimava {textos.brl_exato(antes.valor_bruto_centavos)}, "
+        f"diferença {textos.brl_exato(diferenca)}). "
+        "Daqui em diante o rendimento parte desse valor.",
+    )
 
 
 async def erro(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:

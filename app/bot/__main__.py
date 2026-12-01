@@ -54,6 +54,7 @@ def main(argv: list[str] | None = None) -> int:
         transcritor=transcritor,
         hora_avisos=time(hora, minuto, tzinfo=settings.tz),
         comprovantes_dir=settings.comprovantes_dir,
+        db_path=settings.db_path,
     )
     if args.check:
         log.info("configuração ok")

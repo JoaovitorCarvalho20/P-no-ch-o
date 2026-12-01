@@ -51,6 +51,17 @@ def aplicar_seed(conn: sqlite3.Connection, hoje: date, caminho: Path = SEED_PADR
                 ),
             )
 
+    with conn:
+        for a in dados.get("ativos", []):
+            conn.execute(
+                "INSERT OR IGNORE INTO ativos (carteira_id, nome, tipo, codigo, percentual_cdi)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (
+                    carteiras.id_por_nome(conn, a["carteira"]), a["nome"], a["tipo"],
+                    a.get("codigo"), a.get("percentual_cdi"),
+                ),
+            )
+
     for s in dados.get("saldos", []):
         data = hoje if s["data"] == "hoje" else date.fromisoformat(s["data"])
         carteiras.informar_saldo(conn, s["carteira"], data, reais_para_centavos(s["valor"]))

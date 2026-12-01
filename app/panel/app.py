@@ -26,7 +26,7 @@ pagina = st.navigation(
         st.Page(mes.render, title="Mês", icon="📅", default=True),  # padrão fica em "/"
         st.Page(tendencia.render, title="Tendência", icon="📈", url_path="tendencia"),
         st.Page(va.render, title="VA", icon="🍽️", url_path="va"),
-        st.Page(caixinha.render, title="Caixinha", icon="🐷", url_path="caixinha"),
+        st.Page(caixinha.render, title="Investimentos", icon="💼", url_path="investimentos"),
         st.Page(fixos.render, title="Fixos", icon="📌", url_path="fixos"),
         st.Page(lancamentos.render, title="Lançamentos", icon="🧾", url_path="lancamentos"),
     ]

@@ -31,6 +31,13 @@ def id_por_nome(conn: sqlite3.Connection, nome: str) -> int:
     return row["id"]
 
 
+def tipo_de(conn: sqlite3.Connection, nome: str) -> str:
+    row = conn.execute("SELECT tipo FROM carteiras WHERE nome = ?", (nome,)).fetchone()
+    if row is None:
+        raise CarteiraInexistente(nome)
+    return row["tipo"]
+
+
 def listar(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     return conn.execute("SELECT id, nome, tipo FROM carteiras ORDER BY id").fetchall()
 
@@ -92,12 +99,12 @@ def saldo(conn: sqlite3.Connection, nome: str, ate: date) -> int:
     cond_base, params_base = filtro_apos(base)
 
     if nome == SALARIO:
-        # Aportes/resgates são lançados na caixinha, mas também mexem no salário.
+        # Aportes/resgates são lançados no investimento, mas também mexem no salário.
         filtro = (
-            "(l.carteira_id = :cid OR (l.tipo IN ('aporte','resgate')"
-            " AND l.carteira_id = :caixinha))"
+            "(l.carteira_id = :cid OR (l.tipo IN ('aporte','resgate') AND l.carteira_id IN"
+            " (SELECT id FROM carteiras WHERE tipo = 'investimento')))"
         )
-        params = {"cid": cid, "caixinha": _id_ou_none(conn, CAIXINHA)}
+        params = {"cid": cid}
     else:
         filtro = "l.carteira_id = :cid"
         params = {"cid": cid}
@@ -126,10 +133,3 @@ def informar_saldo(conn: sqlite3.Connection, nome: str, data: date, valor_centav
             " apos_lancamento_id = excluded.apos_lancamento_id",
             (id_por_nome(conn, nome), data.isoformat(), valor_centavos),
         )
-
-
-def _id_ou_none(conn: sqlite3.Connection, nome: str) -> int | None:
-    try:
-        return id_por_nome(conn, nome)
-    except CarteiraInexistente:
-        return None

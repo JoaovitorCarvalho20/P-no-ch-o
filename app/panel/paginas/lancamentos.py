@@ -25,7 +25,7 @@ def tabela_lancamentos(rows, carteira: bool = True) -> None:
         "Categoria": [NOMES_CATEGORIA.get(r["categoria"] or "", "—") for r in rows],
     }
     if carteira:
-        dados["Carteira"] = [c.NOMES_CARTEIRA.get(r["carteira"], r["carteira"]) for r in rows]
+        dados["Carteira"] = [c.nome_carteira(r["carteira"]) for r in rows]
     dados["Descrição"] = [r["descricao"] or "" for r in rows]
     dados["Pago por"] = [r["pagador"] for r in rows]
     dados["Origem"] = [r["origem"] for r in rows]

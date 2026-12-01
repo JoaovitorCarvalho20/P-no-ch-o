@@ -83,7 +83,8 @@ def situacao_va(conn: sqlite3.Connection, mes: str, hoje: date) -> SituacaoVA:
 
 def movimentos_carteira(conn: sqlite3.Connection, nome: str, limite: int = 50) -> list[sqlite3.Row]:
     return conn.execute(
-        "SELECT l.* FROM lancamentos l WHERE l.carteira_id = ? ORDER BY l.data DESC, l.id DESC"
+        "SELECT l.*, c.nome AS carteira FROM lancamentos l JOIN carteiras c ON c.id = l.carteira_id"
+        " WHERE l.carteira_id = ? ORDER BY l.data DESC, l.id DESC"
         " LIMIT ?",
         (carteiras.id_por_nome(conn, nome), limite),
     ).fetchall()

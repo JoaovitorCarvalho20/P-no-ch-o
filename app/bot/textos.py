@@ -34,6 +34,10 @@ AJUDA = (
     "/pagar <i>fixo</i> · marca um fixo como pago\n"
     "/pagou_outro <i>fixo quem</i> · fixo pago por outra pessoa\n"
     "/aporte <i>valor</i> · aporte na caixinha\n"
+    "/investimentos · carteira com rendimento e IR estimado\n"
+    "/investi <i>ativo valor [qtd]</i> · aplicação (caixinha, tesouro selic 2029, btc…)\n"
+    "/resgatei <i>ativo valor [qtd]</i> · resgate\n"
+    "/saldo_real <i>ativo valor</i> · corrige o saldo pelo extrato\n"
     "/desfazer · desfaz o último lançamento"
 )
 
@@ -43,7 +47,7 @@ def brl(centavos: int) -> str:
 
 
 def nome_carteira(nome: str) -> str:
-    return NOMES_CARTEIRA.get(nome, nome)
+    return NOMES_CARTEIRA.get(nome, nome.replace("_", " ").title())
 
 
 def nome_categoria(cat: str | None) -> str:
@@ -177,6 +181,62 @@ def hoje_txt(gastos_hoje: list, r: ResumoMes, hoje: date) -> str:
         f"VA: {brl(r.gastos_va_mes_centavos)}",
         f"Total de gastos no mês: {brl(r.gastos_total_mes_centavos)}",
     ]
+    return "\n".join(linhas)
+
+
+ICONE_ATIVO = {"cdi": "🏦", "tesouro": "🇧🇷", "cripto": "🪙"}
+
+
+def quantidade_txt(q) -> str:
+    texto = f"{q.normalize():f}" if q is not None else "?"
+    return texto.replace(".", ",")
+
+
+def _pct(p) -> str:
+    if p is None:
+        return ""
+    return f" ({'+' if p >= 0 else ''}{str(p).replace('.', ',')}%)"
+
+
+def investimentos_txt(posicoes: list, cdi_anual=None) -> str:
+    if not posicoes:
+        return "Nenhum investimento cadastrado. Use /investi <ativo> <valor>."
+    linhas = ["<b>💼 Investimentos</b>"]
+    if cdi_anual:
+        linhas.append(
+            f"CDI: {str(cdi_anual[1]).replace('.', ',')}% ao ano (dado de {cdi_anual[0]:%d/%m})"
+        )
+    tot_inv = tot_bruto = tot_liq = 0
+    for p in posicoes:
+        extra = ""
+        if p.tipo == "cdi" and p.percentual_cdi:
+            extra = f" · {p.percentual_cdi.normalize():f}% do CDI"
+        elif p.quantidade:
+            extra = f" · {quantidade_txt(p.quantidade)} un."
+        linhas += [
+            "",
+            f"{ICONE_ATIVO.get(p.tipo, '•')} <b>{escape(p.nome)}</b>{extra}",
+            f"Aplicado {brl_exato(p.investido_centavos)} → "
+            f"<b>{brl_exato(p.valor_bruto_centavos)}</b>",
+            f"Rendimento {brl_exato(p.rendimento_centavos)}{_pct(p.rendimento_percentual)}",
+        ]
+        if p.ir_estimado_centavos:
+            linhas.append(
+                f"Líquido estimado {brl_exato(p.valor_liquido_centavos)} "
+                f"(IR {brl_exato(p.ir_estimado_centavos)})"
+            )
+        if p.referencia and p.tipo != "cdi":
+            linhas.append(f"Cotação de {p.referencia:%d/%m}")
+        linhas += [f"⚠️ {a}" for a in p.avisos]
+        tot_inv += p.investido_centavos
+        tot_bruto += p.valor_bruto_centavos
+        tot_liq += p.valor_liquido_centavos
+    if len(posicoes) > 1:
+        linhas += [
+            "",
+            f"<b>Total</b>: aplicado {brl_exato(tot_inv)} → <b>{brl_exato(tot_bruto)}</b> "
+            f"(líquido ~{brl_exato(tot_liq)})",
+        ]
     return "\n".join(linhas)
 
 

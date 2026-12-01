@@ -30,6 +30,10 @@ COMANDOS = [
     ("pagar", "Marcar fixo como pago"),
     ("pagou_outro", "Fixo pago por outra pessoa"),
     ("aporte", "Aporte na caixinha"),
+    ("investimentos", "Carteira com rendimento"),
+    ("investi", "Registrar aplicação"),
+    ("resgatei", "Registrar resgate"),
+    ("saldo_real", "Corrigir saldo pelo extrato"),
     ("desfazer", "Desfazer o último lançamento"),
     ("ajuda", "Como usar"),
 ]
@@ -48,6 +52,7 @@ def construir_app(
     transcritor: Transcritor | None = None,
     hora_avisos: time | None = None,
     comprovantes_dir: Path | None = None,
+    db_path: Path | None = None,
 ) -> Application:
     """`hora_avisos` (com fuso) liga os avisos diários; None desliga (ex.: testes)."""
     app = Application.builder().token(token).post_init(_registrar_comandos).build()
@@ -55,10 +60,18 @@ def construir_app(
         conn=conn, hoje=hoje, llm=llm or SemLLM(), transcritor=transcritor,
         owner=owner_chat_id, hora_avisos=hora_avisos,
         comprovantes_dir=comprovantes_dir or Path("data/comprovantes"),
+        db_path=db_path,
     )
     if hora_avisos is not None:
         app.job_queue.run_daily(avisos.enviar_avisos, time=hora_avisos, name="avisos")
         app.job_queue.run_once(avisos.avisos_ao_iniciar, when=5, name="avisos-inicio")
+    if db_path is not None and hora_avisos is not None:
+        # CDI sai de manhã (dia útil anterior); preços do Tesouro, no fim da tarde
+        tz = hora_avisos.tzinfo
+        for hora in (time(10, 15, tzinfo=tz), time(19, 15, tzinfo=tz)):
+            app.job_queue.run_daily(h.job_cotacoes, time=hora, name=f"cotacoes-{hora:%H%M}")
+        app.job_queue.run_once(h.job_cotacoes, when=20, name="cotacoes-inicio")
+        app.job_queue.run_repeating(h.job_cripto, interval=3600, first=300, name="cripto")
 
     app.add_handler(TypeHandler(Update, h.porteiro(owner_chat_id)), group=-1)
 
@@ -71,6 +84,10 @@ def construir_app(
     app.add_handler(CommandHandler("pagou_outro", h.pagou_outro_cmd))
     app.add_handler(CommandHandler("aporte", h.aporte_cmd))
     app.add_handler(CommandHandler("desfazer", h.desfazer_cmd))
+    app.add_handler(CommandHandler("investimentos", h.investimentos_cmd))
+    app.add_handler(CommandHandler("investi", h.investi_cmd))
+    app.add_handler(CommandHandler("resgatei", h.resgatei_cmd))
+    app.add_handler(CommandHandler("saldo_real", h.saldo_real_cmd))
     app.add_handler(CallbackQueryHandler(h.botao_lancamento, pattern=r"^lc:"))
     app.add_handler(CallbackQueryHandler(h.botao_desfazer, pattern=r"^dz:"))
     app.add_handler(CallbackQueryHandler(h.botao_pagar, pattern=r"^pg:"))

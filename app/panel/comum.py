@@ -29,6 +29,10 @@ COR = {
 }
 
 NOMES_CARTEIRA = {"salario": "Salário", "va_swile": "VA Swile", "caixinha": "Caixinha"}
+def nome_carteira(nome: str) -> str:
+    return NOMES_CARTEIRA.get(nome, nome.replace("_", " ").title())
+
+
 NOMES_TIPO = {
     "gasto": "Gasto",
     "renda": "Renda",

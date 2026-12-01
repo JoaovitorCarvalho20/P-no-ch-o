@@ -9,7 +9,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from app.services import carteiras, configuracoes, fixos
+from app.services import carteiras, configuracoes, fixos, investimentos
 from app.services.carteiras import CAIXINHA, SALARIO, VA
 from app.services.dinheiro import dividir_arredondando_para_cima
 from app.services.periodo import (
@@ -158,7 +158,10 @@ def meta_caixinha(conn: sqlite3.Connection, mes: str, ate: date) -> tuple[Meta |
     if row is None:
         return None, 0
 
-    saldo_atual = carteiras.saldo(conn, CAIXINHA, ate)
+    # valor aplicado + o que o CDI já rendeu (0 enquanto não houver dados do CDI)
+    saldo_atual = carteiras.saldo(conn, CAIXINHA, ate) + investimentos.rendimento_carteira(
+        conn, CAIXINHA, ate
+    )
     base = carteiras.ultimo_saldo_informado(conn, CAIXINHA, ate)
     # Sem os movimentos do mês corrente, para o aporte planejado não "encolher" ao aportar.
     mov_mes = _movimento_caixinha(conn, primeiro_dia(mes), ate, base)
