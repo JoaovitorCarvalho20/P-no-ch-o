@@ -14,6 +14,8 @@ Bot financeiro pessoal no Telegram + painel web (Streamlit). O plano completo, c
 | 5. Painel | ✅ Streamlit, 6 páginas, tema escuro, funciona no celular |
 | 6. Comprovantes | ✅ foto e PDF lidos localmente (QR da NFC-e + Tesseract + pdfplumber), sem duplicatas |
 | 7. Deploy | ✅ Docker Compose no servidor, painel via Tailscale (`:8444`), backup cifrado diário ([deploy/README.md](deploy/README.md)) |
+| 8. Investimentos | ✅ CDI (Banco Central), Tesouro Direto e cripto, com IR estimado |
+| 9. Painel web | 🟡 Next.js (visual DropX) + API com login, pronto; falta publicar no Cloudflare ([deploy/CLOUDFLARE.md](deploy/CLOUDFLARE.md)) |
 
 ## Preparar o ambiente
 

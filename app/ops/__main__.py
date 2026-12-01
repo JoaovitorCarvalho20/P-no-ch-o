@@ -16,6 +16,39 @@ from app.config import load_settings
 from app.ops.backup import snapshot, totais
 
 
+def _usuario(acao: str, nome: str, ler_senha=None) -> int:
+    """Cria usuário ou troca a senha. A senha é digitada sem eco (nunca vai para argumentos)."""
+    import getpass
+
+    from app.db import conectar, migrar
+    from app.services import autenticacao
+
+    ler_senha = ler_senha or getpass.getpass
+    senha = ler_senha("Senha (mín. 10 caracteres): ")
+    if senha != ler_senha("Repita a senha: "):
+        print("As senhas não conferem.")
+        return 1
+    conn = conectar(load_settings().db_path)
+    migrar(conn)
+    try:
+        if acao == "criar":
+            autenticacao.criar_usuario(conn, nome, senha)
+            print(f"usuário '{nome.strip().lower()}' criado")
+        else:
+            autenticacao.trocar_senha(conn, nome, senha)
+            print(f"senha de '{nome.strip().lower()}' trocada (sessões abertas foram encerradas)")
+    except ValueError as e:
+        print(f"erro: {e}")
+        return 1
+    except LookupError:
+        print(f"erro: usuário '{nome}' não existe")
+        return 1
+    except Exception as e:  # nome repetido etc.
+        print(f"erro: {type(e).__name__}")
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.ops")
     sub = parser.add_subparsers(dest="comando", required=True)
@@ -26,8 +59,13 @@ def main(argv: list[str] | None = None) -> int:
     p_cmp = sub.add_parser("comparar")
     p_cmp.add_argument("a", type=Path)
     p_cmp.add_argument("b", type=Path)
+    p_usr = sub.add_parser("usuario", help="login do painel web")
+    p_usr.add_argument("acao", choices=["criar", "senha"])
+    p_usr.add_argument("nome")
     args = parser.parse_args(argv)
 
+    if args.comando == "usuario":
+        return _usuario(args.acao, args.nome)
     if args.comando == "snapshot":
         snapshot(load_settings().db_path, args.destino)
         print(f"snapshot ok: {args.destino}")

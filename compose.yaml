@@ -48,3 +48,34 @@ services:
       - ./data:/app/data
       - ./cache:/app/cache
       - ./backups:/app/backups
+
+  # API do painel web (penochao.dev.br). Sem porta publicada no host: só o `tunel` a alcança,
+  # pela rede interna do Docker, e o túnel só deixa passar quem passou pelo Cloudflare Access.
+  api:
+    <<: *app
+    command: ["python", "-m", "app.api"]
+    environment:
+      API_HOST: 0.0.0.0
+      API_PORT: "8601"
+    expose:
+      - "8601"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8601/api/saude', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  # Túnel do Cloudflare (saída apenas; nenhuma porta aberta no roteador). Liga
+  # api.penochao.dev.br -> http://api:8601. Sobe com: docker compose --profile tunel up -d
+  tunel:
+    image: cloudflare/cloudflared:2024.12.2
+    profiles: ["tunel"]
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      # vazio por padrão: o Compose valida variáveis até de perfis desligados
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
