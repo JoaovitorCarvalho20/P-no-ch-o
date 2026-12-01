@@ -61,7 +61,7 @@ function MenuUsuario() {
         aria-label="Menu do usuário"
         className="flex h-9 items-center gap-2 rounded-xl border border-border/80 bg-background px-1 shadow-card transition-colors hover:border-primary/30 hover:bg-primary/5 sm:px-2.5"
       >
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-teal-500 text-2xs font-bold text-white">
+        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-2xs font-bold text-white">
           {getInitials(usuario || "?")}
         </span>
         <span className="hidden text-left md:block">

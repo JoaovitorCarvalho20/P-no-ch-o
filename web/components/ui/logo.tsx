@@ -1,18 +1,19 @@
 import { cn } from "@/lib/utils";
 
-/** Marca do Pé no Chão: um "pé" estilizado sobre a linha do chão, no tom primário do tema. */
+/** Marca do Pé no Chão: uma planta de pé em azul sobre fundo branco, sem gradiente. */
 export function LogoMark({ className, showWordmark = true }: { className?: string; showWordmark?: boolean }) {
   return (
     <div className={cn("flex items-center gap-2.5", className)}>
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-teal-500 text-white shadow-card">
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
-          <path
-            d="M9.5 3.5c1.9 0 3 1.7 3 4.2 0 2.2-.8 3.8-.8 5.6 0 1.4.9 2.3.9 3.6 0 1.6-1.3 2.6-3.1 2.6S6.4 18.4 6.4 16c0-2.6 1.1-4.6 1.1-7.4 0-3.1.4-5.1 2-5.1Z"
-            fill="currentColor"
-          />
-          <circle cx="15.4" cy="4.6" r="1.3" fill="currentColor" />
-          <circle cx="17.6" cy="7.2" r="1.1" fill="currentColor" />
-          <path d="M3 21h18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white shadow-card ring-1 ring-black/10">
+        <svg viewBox="0 0 32 32" className="h-6 w-6" aria-hidden="true">
+          <g fill="#1e3a8a">
+            <circle cx="9.6" cy="10.4" r="1.25" />
+            <circle cx="12.3" cy="7.7" r="1.4" />
+            <circle cx="15.2" cy="6.6" r="1.5" />
+            <circle cx="18.1" cy="7.5" r="1.4" />
+            <circle cx="20.6" cy="9.8" r="1.2" />
+            <path d="M11.2 12.6C9.4 14.8 9.8 21.2 10.9 24.4C11.7 26.6 13.3 27.6 16 27.6C18.7 27.6 20.3 26.6 21.1 24.4C22.2 21.2 22.6 14.8 20.8 12.6C19.4 10.9 12.6 10.9 11.2 12.6Z" />
+          </g>
         </svg>
       </span>
       {showWordmark && (

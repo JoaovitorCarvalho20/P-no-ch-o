@@ -4,15 +4,15 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --color-primary: #6366f1;
+  --color-primary: #1e3a8a;
   --color-primary-foreground: #ffffff;
-  --color-primary-50: #eef2ff;
-  --color-primary-100: #e0e7ff;
-  --color-primary-200: #c7d2fe;
-  --color-primary-500: #6366f1;
-  --color-primary-600: #4f46e5;
-  --color-primary-700: #4338ca;
-  --color-primary-900: #312e81;
+  --color-primary-50: #eff6ff;
+  --color-primary-100: #dbeafe;
+  --color-primary-200: #bfdbfe;
+  --color-primary-500: #1e40af;
+  --color-primary-600: #1e3a8a;
+  --color-primary-700: #172554;
+  --color-primary-900: #0a0f1f;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -62,6 +62,16 @@
   --animate-shimmer: shimmer 2s linear infinite;
   --animate-gradient: gradient-shift 3s ease infinite;
   --animate-count-up: count-up 0.8s ease-out;
+  --animate-drift: drift 18s ease-in-out infinite;
+  --animate-drift-slow: drift 26s ease-in-out infinite reverse;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-grid: grid-move 30s linear infinite;
+  --animate-letter-in: letter-in 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-step-walk: step-walk 4.8s ease-in-out infinite both;
+  --animate-glow-ring: glow-ring 2.4s ease-out infinite;
+  --animate-shine: shine 2.8s ease-in-out infinite;
+  --animate-aurora: aurora 16s ease-in-out infinite;
+  --animate-pegada: pegada 1.2s ease-in-out infinite;
 }
 
 :root {
@@ -73,7 +83,7 @@
   --card-foreground: #111827;
   --border: #e5e7eb;
   --input: #e5e7eb;
-  --ring: #6366f1;
+  --ring: #1e3a8a;
   --accent: #f3f4f6;
   --accent-foreground: #111827;
   --destructive: #ef4444;
@@ -83,7 +93,7 @@
   --info: #3b82f6;
 
   /* Chart palette (500 shades read well on white) */
-  --chart-1: #6366f1;
+  --chart-1: #1e40af;
   --chart-2: #8b5cf6;
   --chart-3: #10b981;
   --chart-4: #f59e0b;
@@ -99,17 +109,17 @@
 }
 
 .dark {
-  --background: #0f172a;
-  --foreground: #f1f5f9;
-  --muted: #1e293b;
-  --muted-foreground: #94a3b8;
-  --card: #1e293b;
-  --card-foreground: #f1f5f9;
-  --border: #334155;
-  --input: #334155;
-  --ring: #818cf8;
-  --accent: #1e293b;
-  --accent-foreground: #f1f5f9;
+  --background: #0a0a0a;
+  --foreground: #f5f5f5;
+  --muted: #171717;
+  --muted-foreground: #a3a3a3;
+  --card: #111111;
+  --card-foreground: #f5f5f5;
+  --border: #262626;
+  --input: #262626;
+  --ring: #3b82f6;
+  --accent: #171717;
+  --accent-foreground: #f5f5f5;
   --destructive: #f87171;
   --success: #34d399;
   --brand: #e85002;
@@ -126,10 +136,10 @@
   --chart-7: #60a5fa;
   --chart-muted: #64748b;
 
-  --sidebar: #1e293b;
-  --sidebar-foreground: #cbd5e1;
-  --sidebar-accent: #334155;
-  --sidebar-border: #334155;
+  --sidebar: #0a0a0a;
+  --sidebar-foreground: #d4d4d4;
+  --sidebar-accent: #171717;
+  --sidebar-border: #262626;
 }
 
 @keyframes fade-in {
@@ -332,5 +342,101 @@ body {
   }
   .data-table tbody tr:last-child {
     border-bottom-width: 0;
+  }
+}
+
+/* Login: movimento sutil e contínuo (desligado por prefers-reduced-motion, no bloco acima) */
+@keyframes drift {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(28px, -22px) scale(1.06);
+  }
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes grid-move {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 48px 48px;
+  }
+}
+
+/* Login: animações de destaque (desligadas por prefers-reduced-motion, no bloco acima) */
+@keyframes letter-in {
+  from {
+    opacity: 0;
+    transform: translateY(28px) rotateX(-90deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes step-walk {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.7);
+  }
+  12% {
+    opacity: 0.9;
+    transform: none;
+  }
+  60% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.9);
+  }
+}
+@keyframes glow-ring {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.35);
+  }
+  60% {
+    box-shadow: 0 0 0 16px rgba(255, 255, 255, 0);
+  }
+}
+@keyframes shine {
+  0% {
+    transform: translateX(0) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(500%) skewX(-20deg);
+  }
+}
+@keyframes aurora {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+  50% {
+    transform: translate(12%, 6%) rotate(20deg) scale(1.12);
+  }
+}
+
+/* Carregamento: pegadas acendendo em sequência */
+@keyframes pegada {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-4px);
   }
 }

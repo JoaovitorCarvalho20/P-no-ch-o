@@ -5,11 +5,13 @@ import { Header } from "@/components/layout/header";
 import { PainelProvider } from "@/components/layout/painel-context";
 import { Sidebar } from "@/components/layout/sidebar";
 import { api, tokenAtual } from "@/lib/api";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { CarregandoPegadas } from "@/components/ui/loader";
 
 export default function PainelLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [liberado, setLiberado] = useState(false);
 
   useEffect(() => {
@@ -27,7 +29,7 @@ export default function PainelLayout({ children }: { children: React.ReactNode }
   if (!liberado) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" aria-label="Carregando" />
+        <CarregandoPegadas />
       </div>
     );
   }
@@ -39,7 +41,7 @@ export default function PainelLayout({ children }: { children: React.ReactNode }
         <div className="flex flex-1 flex-col overflow-hidden">
           <Header />
           <main className="flex-1 overflow-y-auto p-4 lg:p-6">
-            {children}
+            <div key={pathname} className="animate-fade-in-up">{children}</div>
             <Footer />
           </main>
         </div>

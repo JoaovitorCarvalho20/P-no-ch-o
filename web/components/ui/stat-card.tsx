@@ -76,7 +76,7 @@ export function Carregando() {
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {Array.from({ length: 4 }).map((_, i) => (
-        <div key={i} className="h-[118px] animate-pulse rounded-xl bg-muted" />
+        <div key={i} className="h-[118px] rounded-xl bg-muted bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.08),transparent)] bg-[length:200%_100%] animate-shimmer" />
       ))}
     </div>
   );
