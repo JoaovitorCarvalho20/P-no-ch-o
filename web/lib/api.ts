@@ -104,3 +104,17 @@ export async function sair() {
     window.location.replace("/login/");
   }
 }
+
+export async function pedirCodigoSenha(usuario: string) {
+  return chamar<{ ok: boolean; mensagem: string }>("/api/senha/esqueci", {
+    method: "POST",
+    body: JSON.stringify({ usuario }),
+  });
+}
+
+export async function redefinirSenha(usuario: string, codigo: string, novaSenha: string) {
+  return chamar<{ ok: boolean }>("/api/senha/redefinir", {
+    method: "POST",
+    body: JSON.stringify({ usuario, codigo, nova_senha: novaSenha }),
+  });
+}
