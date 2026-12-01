@@ -2,7 +2,7 @@
 # o que muda entre eles é só o comando, definido no compose.yaml.
 
 # 1) Base: Debian enxuto já com Python 3.12 (a versão do plano), seja qual for o servidor.
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 # 2) Variáveis de ambiente fixas da imagem.
 #    PYTHONUNBUFFERED: logs aparecem na hora no `docker compose logs`.
