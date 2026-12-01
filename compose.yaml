@@ -6,9 +6,10 @@
 name: pe-no-chao
 
 # Bloco reaproveitado pelos três serviços (âncora YAML).
+# Só o `bot` constrói a imagem (build); painel e backup reaproveitam a mesma imagem pronta.
 x-app: &app
-  build: .
   image: pe-no-chao:latest
+  pull_policy: never              # a imagem é local, nunca procurar no Docker Hub
   env_file: .env                  # segredos entram aqui, nunca dentro da imagem
   restart: unless-stopped         # volta sozinho se cair e quando o servidor reinicia
   volumes:                        # pastas do host montadas no contêiner: os dados sobrevivem
@@ -19,6 +20,8 @@ x-app: &app
 services:
   bot:
     <<: *app
+    build: .
+    pull_policy: build
     command: ["python", "-m", "app.bot"]
 
   painel:
