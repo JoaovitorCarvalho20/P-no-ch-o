@@ -239,7 +239,7 @@ Protótipo de referência: `index.html` na raiz do projeto (layout e textos já 
 ## 8. Deploy no servidor
 
 - Python em ambiente virtual, dependências em `requirements.txt`.
-- Dois serviços `systemd`: `bot-financas-bot` e `bot-financas-painel` (Streamlit na porta local, ex.: 8501).
+- Docker Compose com três contêineres (`bot`, `painel`, `backup`) a partir de uma imagem; `restart: unless-stopped` sobe tudo no boot. Painel publicado só em `127.0.0.1:8501`.
 - Acesso: Tailscale. O painel escuta só em `127.0.0.1` ou na interface Tailscale. Sem porta aberta no roteador.
 - Backup diário do SQLite com `sqlite3 .backup`, cifrado (ex.: `age` ou `gpg`), retenção de 30 dias.
 - Logs em arquivo rotacionado. Nunca logar valores de comprovante, nem o conteúdo de PDFs.
@@ -287,7 +287,7 @@ Cada fase termina com testes e um critério de aceite verificável. Não avança
 - **Aceite:** o mesmo cupom enviado como foto e depois como PDF gera um único lançamento; a confirmação mostra estabelecimento, data, total e itens.
 
 ### Fase 7: deploy e operação
-- Serviços systemd, Tailscale, backup cifrado com teste de restauração, rotação de logs.
+- Docker Compose, Tailscale (`tailscale serve`), backup cifrado com teste de restauração, rotação de logs.
 - **Aceite:** painel acessível pelo celular via Tailscale; reinício do servidor sobe os dois serviços; restauração de backup em outra pasta reproduz os mesmos totais.
 
 ### Fase 8 (futura): investimentos

@@ -1,0 +1,16 @@
+# O que NÃO entra na imagem. Segredos e dados ficam fora: chegam por env_file e volumes.
+.env
+.git
+.venv
+.vscode
+.pytest_cache
+.ruff_cache
+**/__pycache__
+data
+logs
+backups
+cache
+tests
+*.db
+*.db-*
+index.html

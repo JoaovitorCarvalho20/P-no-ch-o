@@ -1,0 +1,47 @@
+# Orquestra os três contêineres. Comandos do dia a dia:
+#   docker compose up -d --build     constrói a imagem e sobe tudo em segundo plano
+#   docker compose ps                o que está rodando (e o estado do healthcheck)
+#   docker compose logs -f bot       acompanha os logs do bot
+#   docker compose down              para e remove os contêineres (os dados ficam nas pastas)
+name: pe-no-chao
+
+# Bloco reaproveitado pelos três serviços (âncora YAML).
+x-app: &app
+  build: .
+  image: pe-no-chao:latest
+  env_file: .env                  # segredos entram aqui, nunca dentro da imagem
+  restart: unless-stopped         # volta sozinho se cair e quando o servidor reinicia
+  volumes:                        # pastas do host montadas no contêiner: os dados sobrevivem
+    - ./data:/app/data            #   a rebuilds e a `docker compose down`
+    - ./logs:/app/logs
+    - ./cache:/app/cache
+
+services:
+  bot:
+    <<: *app
+    command: ["python", "-m", "app.bot"]
+
+  painel:
+    <<: *app
+    command: ["python", "-m", "app.panel"]
+    environment:
+      # Dentro do contêiner o Streamlit precisa ouvir em todas as interfaces...
+      STREAMLIT_SERVER_ADDRESS: 0.0.0.0
+    ports:
+      # ...mas no host a porta só abre em 127.0.0.1: nada exposto na rede.
+      # O acesso de fora é pelo `tailscale serve`, que fala com 127.0.0.1:8501.
+      - "127.0.0.1:8501:8501"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  backup:
+    <<: *app
+    command: ["/app/deploy/backup-loop.sh"]
+    volumes:
+      - ./data:/app/data
+      - ./cache:/app/cache
+      - ./backups:/app/backups

@@ -10,3 +10,5 @@ logs/
 *.db-journal
 *.db-wal
 *.db-shm
+backups/
+cache/
