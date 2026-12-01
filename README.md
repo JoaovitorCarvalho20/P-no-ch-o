@@ -11,7 +11,7 @@ Bot financeiro pessoal no Telegram + painel web (Streamlit). O plano completo, c
 | 2. Bot por texto | ✅ (fallback LLM com interface pronta, sem provedor ainda) |
 | 3. Áudio | ✅ faster-whisper local |
 | 4. Fixos automatizados | ✅ avisos diários (vencimento, atraso, reembolso) |
-| 5. Painel | — |
+| 5. Painel | ✅ Streamlit, 6 páginas, tema escuro, funciona no celular |
 | 6. Comprovantes | — |
 | 7. Deploy | — |
 
@@ -32,6 +32,7 @@ ruff check .                 # lint
 python -m app.db init        # cria o banco, aplica migrações e o seed (só em banco vazio)
 python -m app.bot --check    # valida a configuração sem conectar
 python -m app.bot            # sobe o bot (cria o banco e aplica o seed na primeira vez)
+python -m app.panel          # sobe o painel em http://127.0.0.1:8501
 ```
 
 Para descobrir seu `OWNER_CHAT_ID`, mande uma mensagem para o bot e abra
@@ -58,6 +59,24 @@ do servidor. O arquivo fica numa pasta temporária e é apagado logo após a tra
   o lembrete diariamente até você tocar em "Já enviei".
 - **Salário no fim do mês:** renda recebida a partir do dia 25 (`salario_dia_virada`) conta
   para o mês seguinte. O salário de 30/11 paga dezembro.
+
+## Painel (Fase 5)
+
+`python -m app.panel` abre o Streamlit em `127.0.0.1:8501` (só local; no servidor, o acesso
+será pela Tailscale). Configuração em `.streamlit/config.toml`: tema escuro com as cores do
+protótipo e telemetria desligada. Os gráficos (Altair/Vega) vêm embutidos no Streamlit e não
+fazem chamadas externas.
+
+| Página | O que mostra |
+|---|---|
+| Mês (`/`) | cards de renda, fixos, pode investir, folga e ritmo diário; meta; VA; distribuição do salário; tendência |
+| Tendência | gastos variáveis por mês (3, 6 ou 12) com linha de limite; por categoria; comparação com a média |
+| VA | saldo, uso no mês, alerta e movimentos |
+| Caixinha | progresso, aportes, previsão de quando a meta fecha |
+| Fixos | status do mês com botão "Paguei"; cadastro e edição |
+| Lançamentos | lista filtrável e download do comprovante (quando houver) |
+
+O mês exibido é escolhido no menu lateral. Bot e painel usam o mesmo SQLite em modo WAL.
 
 ## Organização
 

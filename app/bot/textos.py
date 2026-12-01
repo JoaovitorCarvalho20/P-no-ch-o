@@ -8,13 +8,10 @@ from html import escape
 from app.parsers.texto import CATEGORIAS, Rascunho
 from app.services.dinheiro import formatar
 from app.services.fixos import FixoDoMes
+from app.services.periodo import nome_mes
 from app.services.resumo import ResumoMes
 
 NOMES_CARTEIRA = {"salario": "Salário", "va_swile": "VA Swile", "caixinha": "Caixinha"}
-MESES = (
-    "janeiro", "fevereiro", "março", "abril", "maio", "junho",
-    "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
-)
 ICONE_STATUS = {"pendente": "⏳", "pago": "✅", "pago_outro": "🤝", "atrasado": "⚠️"}
 NOME_STATUS = {
     "pendente": "pendente", "pago": "pago", "pago_outro": "pago por outro", "atrasado": "atrasado",
@@ -55,11 +52,6 @@ def data_curta(d: date, hoje: date) -> str:
     if (hoje - d).days == 1:
         return f"ontem ({d:%d/%m})"
     return f"{d:%d/%m/%Y}" if d.year != hoje.year else f"{d:%d/%m}"
-
-
-def nome_mes(mes: str) -> str:
-    ano, m = mes.split("-")
-    return f"{MESES[int(m) - 1].capitalize()}/{ano}"
 
 
 def brl_exato(centavos: int) -> str:

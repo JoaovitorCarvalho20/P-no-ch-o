@@ -5,6 +5,17 @@ from __future__ import annotations
 import calendar
 from datetime import date, timedelta
 
+MESES = (
+    "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+    "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+)
+
+
+def nome_mes(mes: str) -> str:
+    """'2026-12' -> 'Dezembro/2026'."""
+    ano, m = mes.split("-")
+    return f"{MESES[int(m) - 1].capitalize()}/{ano}"
+
 
 def mes_de(d: date) -> str:
     return f"{d.year:04d}-{d.month:02d}"

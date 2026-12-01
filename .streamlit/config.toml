@@ -1,0 +1,18 @@
+# Painel só na máquina local / interface Tailscale; nada de telemetria ou chamadas externas.
+[server]
+address = "127.0.0.1"
+port = 8501
+headless = true
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+
+[theme]
+base = "dark"
+primaryColor = "#6ea8fe"
+backgroundColor = "#0f1115"
+secondaryBackgroundColor = "#181b22"
+textColor = "#e8eaf0"

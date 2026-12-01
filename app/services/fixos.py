@@ -46,6 +46,11 @@ def ativos(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     return conn.execute("SELECT * FROM fixos WHERE ativo = 1 ORDER BY id").fetchall()
 
 
+def todos(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """Ativos primeiro, depois inativos."""
+    return conn.execute("SELECT * FROM fixos ORDER BY ativo DESC, id").fetchall()
+
+
 def obter(conn: sqlite3.Connection, fixo_id: int) -> sqlite3.Row:
     row = conn.execute("SELECT * FROM fixos WHERE id = ?", (fixo_id,)).fetchone()
     if row is None:
