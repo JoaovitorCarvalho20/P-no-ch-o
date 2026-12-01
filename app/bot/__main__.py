@@ -15,6 +15,7 @@ from app.db import conectar, migrar
 from app.db.seed import aplicar_seed
 from app.logging_setup import configurar_logs
 from app.parsers.audio import WhisperLocal
+from app.services import comprovantes
 
 log = logging.getLogger(__name__)
 
@@ -47,10 +48,12 @@ def main(argv: list[str] | None = None) -> int:
         else None
     )
     hora, minuto = (int(x) for x in settings.hora_avisos.split(":"))
+    comprovantes.limpar_pendentes(settings.comprovantes_dir)
     app = construir_app(
         settings.telegram_token, settings.owner_chat_id, conn, settings.hoje,
         transcritor=transcritor,
         hora_avisos=time(hora, minuto, tzinfo=settings.tz),
+        comprovantes_dir=settings.comprovantes_dir,
     )
     if args.check:
         log.info("configuração ok")

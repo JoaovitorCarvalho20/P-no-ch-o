@@ -19,16 +19,19 @@ from telegram.ext import ApplicationHandlerStop, ContextTypes
 
 from app.bot import avisos, textos
 from app.parsers.audio import Transcritor
+from app.parsers.comprovante import EXTENSOES_IMAGEM
+from app.parsers.comprovante import extrair as extrair_comprovante
 from app.parsers.llm import ExtratorLLM
 from app.parsers.numeros import fala_para_digitos
 from app.parsers.texto import (
     CATEGORIAS,
     Rascunho,
     candidatos_valor,
+    detectar_categoria,
     extrair_valor,
     interpretar,
 )
-from app.services import carteiras, configuracoes, fixos, lancamentos
+from app.services import carteiras, comprovantes, configuracoes, fixos, lancamentos
 from app.services.carteiras import VA
 from app.services.lancamentos import carteira_padrao
 from app.services.periodo import mes_de
@@ -39,9 +42,11 @@ log = logging.getLogger(__name__)
 MAX_PENDENTES = 20
 MAX_CANDIDATOS = 4
 MAX_AUDIO_SEGUNDOS = 120
+MAX_COMPROVANTE_BYTES = 20 * 1024 * 1024  # limite de download da API de bots
 
 
 # --- acesso ao contexto -------------------------------------------------------------
+
 
 def _conn(context: ContextTypes.DEFAULT_TYPE) -> sqlite3.Connection:
     return context.bot_data["conn"]
@@ -64,6 +69,7 @@ async def _responder(update: Update, texto: str, teclado=None) -> None:
 
 # --- porteiro -----------------------------------------------------------------------
 
+
 def porteiro(owner_chat_id: int):
     """Roda antes de tudo (grupo -1). Qualquer chat que não seja o do dono: silêncio."""
 
@@ -77,14 +83,55 @@ def porteiro(owner_chat_id: int):
 
 # --- teclados -----------------------------------------------------------------------
 
+
 def teclado_confirmacao(pid: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton("Salvar", callback_data=f"lc:{pid}:s"),
+                InlineKeyboardButton("Mudar categoria", callback_data=f"lc:{pid}:m"),
+            ],
+            [InlineKeyboardButton("Cancelar", callback_data=f"lc:{pid}:c")],
+        ]
+    )
+
+
+def teclado_comprovante(pid: str, r: Rascunho) -> InlineKeyboardMarkup:
+    """Como o normal, mais 'Corrigir valor' e atalhos para os outros totais lidos no cupom."""
+    if not r.valor_centavos:  # total não lido: só dá para informar o valor ou cancelar
+        return InlineKeyboardMarkup(
+            [
+                [
+                    InlineKeyboardButton("Informar valor", callback_data=f"lc:{pid}:r"),
+                    InlineKeyboardButton("Cancelar", callback_data=f"lc:{pid}:c"),
+                ]
+            ]
+        )
+    linhas = [
         [
             InlineKeyboardButton("Salvar", callback_data=f"lc:{pid}:s"),
             InlineKeyboardButton("Mudar categoria", callback_data=f"lc:{pid}:m"),
         ],
-        [InlineKeyboardButton("Cancelar", callback_data=f"lc:{pid}:c")],
-    ])
+        [
+            InlineKeyboardButton("Corrigir valor", callback_data=f"lc:{pid}:r"),
+            InlineKeyboardButton("Cancelar", callback_data=f"lc:{pid}:c"),
+        ],
+    ]
+    e = r.extracao
+    alternativas = [v for v in e.candidatos_total if v != r.valor_centavos][:2]
+    if alternativas and not e.confianca_alta:
+        linhas.insert(
+            0,
+            [
+                InlineKeyboardButton(f"Usar {textos.brl_exato(v)}", callback_data=f"lc:{pid}:u:{v}")
+                for v in alternativas
+            ],
+        )
+    return InlineKeyboardMarkup(linhas)
+
+
+def teclado_para(pid: str, r: Rascunho) -> InlineKeyboardMarkup:
+    return teclado_comprovante(pid, r) if r.extracao is not None else teclado_confirmacao(pid)
 
 
 def teclado_categorias(pid: str) -> InlineKeyboardMarkup:
@@ -98,6 +145,7 @@ def teclado_categorias(pid: str) -> InlineKeyboardMarkup:
 
 
 # --- comandos -----------------------------------------------------------------------
+
 
 async def ajuda(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await _responder(update, textos.AJUDA)
@@ -127,17 +175,18 @@ async def fixos_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 def _teclado_fixos_a_pagar(itens: list[fixos.FixoDoMes]) -> InlineKeyboardMarkup | None:
     botoes = [
-        [InlineKeyboardButton(
-            f"{f.nome} · {textos.brl(f.custo_meu_centavos)}", callback_data=f"pg:{f.fixo_id}"
-        )]
-        for f in itens if f.status in ("pendente", "atrasado")
+        [
+            InlineKeyboardButton(
+                f"{f.nome} · {textos.brl(f.custo_meu_centavos)}", callback_data=f"pg:{f.fixo_id}"
+            )
+        ]
+        for f in itens
+        if f.status in ("pendente", "atrasado")
     ]
     return InlineKeyboardMarkup(botoes) if botoes else None
 
 
-def _efetivar_pagamento(
-    conn, fixo_id: int, hoje: date
-) -> tuple[str, InlineKeyboardMarkup | None]:
+def _efetivar_pagamento(conn, fixo_id: int, hoje: date) -> tuple[str, InlineKeyboardMarkup | None]:
     try:
         fixos.pagar(conn, fixo_id, hoje)
     except fixos.FixoJaPago as e:
@@ -209,7 +258,11 @@ async def aporte_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await _responder(update, "Use: /aporte <i>valor</i>\nEx.: /aporte 500")
         return
     lancamentos.lancar(
-        conn, data=hoje, valor_centavos=valor, tipo="aporte", origem="texto",
+        conn,
+        data=hoje,
+        valor_centavos=valor,
+        tipo="aporte",
+        origem="texto",
         descricao="aporte na caixinha",
     )
     r = resumo_mes(conn, mes_de(hoje), hoje)
@@ -231,16 +284,21 @@ async def desfazer_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     if ult is None:
         await _responder(update, "Não há lançamentos para desfazer.")
         return
-    teclado = InlineKeyboardMarkup([[
-        InlineKeyboardButton("Desfazer", callback_data=f"dz:{ult['id']}:s"),
-        InlineKeyboardButton("Manter", callback_data=f"dz:{ult['id']}:n"),
-    ]])
+    teclado = InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton("Desfazer", callback_data=f"dz:{ult['id']}:s"),
+                InlineKeyboardButton("Manter", callback_data=f"dz:{ult['id']}:n"),
+            ]
+        ]
+    )
     await _responder(
         update, f"Desfazer o último lançamento?\n{textos.linha_lancamento(ult)}", teclado
     )
 
 
 # --- texto livre e áudio ------------------------------------------------------------
+
 
 def _guardar(store: dict, item) -> str:
     while len(store) >= MAX_PENDENTES:
@@ -255,7 +313,10 @@ def _ambiguos(context: ContextTypes.DEFAULT_TYPE) -> dict[str, tuple[str, str, s
 
 
 async def _processar(
-    update: Update, context: ContextTypes.DEFAULT_TYPE, texto: str, origem: str,
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    texto: str,
+    origem: str,
     ouvido: str | None = None,
 ) -> None:
     """Interpreta o texto e pede confirmação. `ouvido` é a transcrição original do áudio."""
@@ -288,7 +349,88 @@ async def _processar(
 
 
 async def texto_livre(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await _processar(update, context, update.effective_message.text or "", "texto")
+    texto = update.effective_message.text or ""
+    # Resposta ao "qual é o valor?" de um comprovante?
+    pid = context.chat_data.get("aguardando_valor")
+    r = _pendentes(context).get(pid) if pid else None
+    if r is not None:
+        valor = extrair_valor(texto)
+        if valor is None:
+            await _responder(update, "Não entendi. Mande só o valor do comprovante (ex.: 14,48).")
+            return
+        context.chat_data.pop("aguardando_valor", None)
+        r = _pendentes(context)[pid] = r.com_valor(valor)
+        hoje = _hoje(context)
+        carteira = carteira_padrao(r.tipo, r.categoria)
+        await _responder(update, textos.confirmacao(r, carteira, hoje), teclado_para(pid, r))
+        return
+    await _processar(update, context, texto, "texto")
+
+
+async def comprovante(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Foto do cupom, imagem enviada como arquivo ou PDF da nota."""
+    msg = update.effective_message
+    raiz: Path = context.bot_data["comprovantes_dir"]
+    if msg.photo:
+        midia, extensao = msg.photo[-1], ".jpg"  # a maior resolução disponível
+    else:
+        midia = msg.document
+        extensao = Path(midia.file_name or "").suffix.lower()
+        if extensao not in {".pdf", *EXTENSOES_IMAGEM}:
+            await _responder(update, "Mande a foto do cupom, uma imagem ou o PDF da nota.")
+            return
+        if midia.file_size and midia.file_size > MAX_COMPROVANTE_BYTES:
+            await _responder(update, "Arquivo grande demais (máx. 20 MB).")
+            return
+
+    with contextlib.suppress(Exception):
+        await msg.reply_chat_action(ChatAction.TYPING)
+    caminho = comprovantes.pasta_pendentes(raiz) / f"{secrets.token_hex(8)}{extensao}"
+    arquivo = await midia.get_file()
+    await arquivo.download_to_drive(caminho)
+    hoje = _hoje(context)
+    try:
+        e = await asyncio.to_thread(extrair_comprovante, caminho, hoje)
+    except Exception as erro_leitura:  # arquivo corrompido, PDF protegido etc.
+        log.warning("falha ao ler comprovante: %s", type(erro_leitura).__name__)
+        comprovantes.descartar(caminho)
+        await _responder(update, "Não consegui abrir esse arquivo. Tente outra foto ou o PDF.")
+        return
+
+    if not e.texto_lido and not e.chave_acesso:
+        comprovantes.descartar(caminho)
+        await _responder(update, textos.COMPROVANTE_ILEGIVEL)
+        return
+
+    data, valor = e.data or hoje, e.total_centavos or 0
+    conn = _conn(context)
+    if e.chave_acesso or valor:  # duplicata já na chegada (ex.: mesma nota por foto e PDF)
+        existente = lancamentos.buscar_por_hash(
+            conn, comprovantes.calcular_hash(e.chave_acesso, e.estabelecimento, data, valor)
+        )
+        if existente is not None:
+            comprovantes.descartar(caminho)
+            await _responder(update, textos.ja_registrado(lancamentos.obter(conn, existente["id"])))
+            return
+
+    categoria = detectar_categoria(" ".join([e.estabelecimento or "", *(d for d, _ in e.itens)]))
+    r = Rascunho(
+        tipo="gasto",
+        valor_centavos=valor,
+        categoria=categoria or "outros",
+        categoria_detectada=categoria is not None,
+        descricao=e.estabelecimento or "comprovante",
+        data=data,
+        texto_original="",
+        origem="pdf" if e.origem == "pdf" else "foto",
+        arquivo=str(caminho),
+        extracao=e,
+    )
+    pid = _guardar(_pendentes(context), r)
+    if not valor:
+        context.chat_data["aguardando_valor"] = pid
+    carteira = carteira_padrao(r.tipo, r.categoria)
+    await _responder(update, textos.confirmacao(r, carteira, hoje), teclado_para(pid, r))
 
 
 async def audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -342,12 +484,36 @@ async def botao_valor(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
 # --- botões -------------------------------------------------------------------------
 
-def _salvar(conn, r: Rascunho, hoje: date) -> str:
+
+def _salvar(conn, r: Rascunho, hoje: date, raiz_comprovantes: Path | None = None) -> str:
     carteira = carteira_padrao(r.tipo, r.categoria)
-    lancamentos.lancar(
-        conn, data=r.data, valor_centavos=r.valor_centavos, tipo=r.tipo, origem=r.origem,
-        carteira=carteira, categoria=r.categoria, descricao=r.descricao,
-    )
+    caminho_rel = hash_ = None
+    if r.arquivo:
+        e = r.extracao
+        hash_ = comprovantes.calcular_hash(
+            e.chave_acesso, e.estabelecimento, r.data, r.valor_centavos
+        )
+        existente = lancamentos.buscar_por_hash(conn, hash_)
+        if existente is not None:
+            comprovantes.descartar(r.arquivo)
+            return textos.ja_registrado(lancamentos.obter(conn, existente["id"]))
+        caminho_rel = comprovantes.arquivar(Path(r.arquivo), raiz_comprovantes, hash_, r.data)
+    try:
+        lancamentos.lancar(
+            conn,
+            data=r.data,
+            valor_centavos=r.valor_centavos,
+            tipo=r.tipo,
+            origem=r.origem,
+            carteira=carteira,
+            categoria=r.categoria,
+            descricao=r.descricao,
+            comprovante_path=caminho_rel,
+            hash_comprovante=hash_,
+        )
+    except lancamentos.LancamentoDuplicado as dup:
+        comprovantes.descartar(raiz_comprovantes / caminho_rel if caminho_rel else None)
+        return textos.ja_registrado(lancamentos.obter(conn, dup.existente["id"]))
     saldo = carteiras.saldo(conn, carteira, max(hoje, r.data))
     alerta = None
     if carteira == VA:
@@ -368,25 +534,37 @@ async def botao_lancamento(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         return
 
     hoje = _hoje(context)
+    if acao == "s" and not r.valor_centavos:
+        acao = "r"  # comprovante sem valor: pede o valor em vez de salvar
     if acao == "s":
         pendentes.pop(pid)
-        texto = _salvar(_conn(context), r, hoje)
+        texto = _salvar(_conn(context), r, hoje, context.bot_data.get("comprovantes_dir"))
         await query.edit_message_text(texto, parse_mode=ParseMode.HTML)
     elif acao == "c":
         pendentes.pop(pid)
+        comprovantes.descartar(r.arquivo)
+        if context.chat_data.get("aguardando_valor") == pid:
+            context.chat_data.pop("aguardando_valor")
         await query.edit_message_text("Cancelado. Nada foi salvo.")
     elif acao == "m":
+        await query.edit_message_text("Escolha a categoria:", reply_markup=teclado_categorias(pid))
+    elif acao == "r":
+        context.chat_data["aguardando_valor"] = pid
         await query.edit_message_text(
-            "Escolha a categoria:", reply_markup=teclado_categorias(pid)
+            textos.confirmacao(r, carteira_padrao(r.tipo, r.categoria), hoje)
+            + "\n\n✏️ Mande o valor correto (ex.: 14,48).",
+            parse_mode=ParseMode.HTML,
         )
-    elif acao in ("k", "v"):
+    elif acao in ("k", "v", "u"):
         if acao == "k" and resto and resto[0] in CATEGORIAS:
             r = pendentes[pid] = r.com_categoria(resto[0])
+        if acao == "u" and resto and resto[0].isdigit():
+            r = pendentes[pid] = r.com_valor(int(resto[0]))
         carteira = carteira_padrao(r.tipo, r.categoria)
         await query.edit_message_text(
             textos.confirmacao(r, carteira, hoje),
             parse_mode=ParseMode.HTML,
-            reply_markup=teclado_confirmacao(pid),
+            reply_markup=teclado_para(pid, r),
         )
 
 
@@ -426,8 +604,7 @@ async def botao_reembolso(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
 async def erro(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     # Só o tipo do erro: a mensagem poderia conter valores.
-    log.error("erro ao processar update: %s", type(context.error).__name__,
-              exc_info=context.error)
+    log.error("erro ao processar update: %s", type(context.error).__name__, exc_info=context.error)
     if isinstance(update, Update) and update.effective_message:
         await update.effective_message.reply_text(
             "Algo deu errado. Confira com /hoje antes de repetir."

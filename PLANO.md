@@ -24,7 +24,7 @@ Premissas:
 | Banco | SQLite (arquivo único, com backup diário) |
 | Painel | Streamlit, na mesma base de código |
 | Transcrição de áudio | faster-whisper local, modelo `small` em CPU (decidido na Fase 3: sem custo, áudio não sai do servidor) |
-| Extração de comprovante | PDF com texto: pdfplumber. Foto e PDF escaneado: modelo de visão |
+| Extração de comprovante | PDF com texto: pdfplumber. Foto e PDF escaneado: QR da NFC-e + OCR Tesseract (local) |
 | Acesso remoto | Tailscale, sem exposição pública |
 | VA Swile | Carteira separada, com saldo próprio |
 | Investimentos | Só saldo da caixinha no início (aportes e resgates) |
@@ -317,7 +317,7 @@ Limite para variável sem comprometer o aporte: calculado (2400 − 920 − 1000
 ## 11. Perguntas em aberto (confirmar antes ou durante a implementação)
 
 1. **Transcrição:** API da OpenAI (paga por uso, simples) ou faster-whisper local (sem custo recorrente, mais lento no servidor)? Qual o hardware do servidor?
-2. **Visão para comprovantes:** qual provedor usar? Se a privacidade for prioridade, considerar OCR local (Tesseract) como primeira tentativa.
+2. ~~**Visão para comprovantes**~~ → local, sem modelo de IA: QR da NFC-e (zxing-cpp) + Tesseract + pdfplumber, com votação do total e confirmação. O servidor (i5-5200U, sem GPU) levaria 1 a 3 min por cupom com um modelo de visão de 3B.
 3. ~~**Dia de vencimento** de cada fixo~~ → todos no dia 1 (salário cai no último dia do mês e conta para o mês seguinte; renda a partir do dia 25 vira competência do mês seguinte).
 4. ~~**Lente de contato:** mensal ou periódica?~~ → fixo mensal de R$ 400.
 5. **Pagamentos do pai:** quais fixos ele paga em algumas ocasiões? Isso muda a contagem do mês.

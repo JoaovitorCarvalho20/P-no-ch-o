@@ -16,7 +16,7 @@ from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
 from app.bot import textos
-from app.services import configuracoes, fixos
+from app.services import comprovantes, configuracoes, fixos
 from app.services.fixos import FixoDoMes
 from app.services.periodo import mes_de
 
@@ -99,6 +99,8 @@ async def enviar_avisos(context: ContextTypes.DEFAULT_TYPE) -> None:
             reply_markup=aviso.teclado,
         )
     configuracoes.definir(conn, CHAVE_ULTIMO_AVISO, hoje.isoformat())
+    if context.bot_data.get("comprovantes_dir"):
+        comprovantes.limpar_pendentes(context.bot_data["comprovantes_dir"])
     log.info("avisos do dia enviados")
 
 

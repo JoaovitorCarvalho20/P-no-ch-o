@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable
 from datetime import date, time
+from pathlib import Path
 
 from telegram import BotCommand, Update
 from telegram.ext import (
@@ -46,12 +47,14 @@ def construir_app(
     llm: ExtratorLLM | None = None,
     transcritor: Transcritor | None = None,
     hora_avisos: time | None = None,
+    comprovantes_dir: Path | None = None,
 ) -> Application:
     """`hora_avisos` (com fuso) liga os avisos diários; None desliga (ex.: testes)."""
     app = Application.builder().token(token).post_init(_registrar_comandos).build()
     app.bot_data.update(
         conn=conn, hoje=hoje, llm=llm or SemLLM(), transcritor=transcritor,
         owner=owner_chat_id, hora_avisos=hora_avisos,
+        comprovantes_dir=comprovantes_dir or Path("data/comprovantes"),
     )
     if hora_avisos is not None:
         app.job_queue.run_daily(avisos.enviar_avisos, time=hora_avisos, name="avisos")
@@ -75,5 +78,8 @@ def construir_app(
     app.add_handler(CallbackQueryHandler(h.botao_reembolso, pattern=r"^rb:"))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, h.texto_livre))
     app.add_handler(MessageHandler(filters.VOICE | filters.AUDIO, h.audio))
+    app.add_handler(
+        MessageHandler(filters.PHOTO | filters.Document.PDF | filters.Document.IMAGE, h.comprovante)
+    )
     app.add_error_handler(h.erro)
     return app

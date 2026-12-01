@@ -14,14 +14,18 @@ from app.services.resumo import ResumoMes
 NOMES_CARTEIRA = {"salario": "Salário", "va_swile": "VA Swile", "caixinha": "Caixinha"}
 ICONE_STATUS = {"pendente": "⏳", "pago": "✅", "pago_outro": "🤝", "atrasado": "⚠️"}
 NOME_STATUS = {
-    "pendente": "pendente", "pago": "pago", "pago_outro": "pago por outro", "atrasado": "atrasado",
+    "pendente": "pendente",
+    "pago": "pago",
+    "pago_outro": "pago por outro",
+    "atrasado": "atrasado",
 }
 
 AJUDA = (
     "<b>Como lançar</b>\n"
     "Mande uma mensagem como <i>gastei 45,90 no mercado</i>, <i>uber 23 ontem</i> "
     "ou <i>farmácia 32,50 28/11</i>. Também pode mandar um áudio "
-    "(<i>almoço, vinte e cinco reais</i>). Eu confirmo antes de salvar.\n\n"
+    "(<i>almoço, vinte e cinco reais</i>), a foto do cupom ou o PDF da nota. "
+    "Eu confirmo antes de salvar.\n\n"
     "<b>Comandos</b>\n"
     "/hoje · gastos de hoje e total do mês\n"
     "/saldo · saldo de cada carteira\n"
@@ -77,7 +81,55 @@ def nao_entendi(ouvido: str | None) -> str:
     return "\n".join([*_ouvi(ouvido), dica])
 
 
+MAX_ITENS_NA_CONFIRMACAO = 8
+COMPROVANTE_ILEGIVEL = (
+    "Não consegui ler esse comprovante. Dicas: foto de perto, papel esticado, boa luz e "
+    "sem sombra, ou mande o PDF da nota. Também dá para lançar por texto (ex.: 14,48 mercado)."
+)
+
+
+def confirmacao_comprovante(r: Rascunho, carteira: str, hoje: date) -> str:
+    e = r.extracao
+    tipo = "PDF" if r.origem == "pdf" else "foto"
+    valor = f"<b>{brl_exato(r.valor_centavos)}</b>" if r.valor_centavos else "<b>valor não lido</b>"
+    linhas = [f"🧾 Comprovante ({tipo}) · {valor}"]
+    if e.estabelecimento:
+        linhas.append(f"Loja: {escape(e.estabelecimento)}")
+    if e.cnpj:
+        linhas.append(f"CNPJ: {e.cnpj}")
+    linhas.append(
+        f"Data: {data_curta(r.data, hoje)}" + ("" if e.data else " (não lida, usei hoje)")
+    )
+    if e.itens:
+        linhas.append("Itens:")
+        for desc, v in e.itens[:MAX_ITENS_NA_CONFIRMACAO]:
+            linhas.append(f"• {escape(desc)} · {brl_exato(v)}")
+        if len(e.itens) > MAX_ITENS_NA_CONFIRMACAO:
+            linhas.append(f"• … e mais {len(e.itens) - MAX_ITENS_NA_CONFIRMACAO}")
+    cat = nome_categoria(r.categoria)
+    if not r.categoria_detectada:
+        cat += " (não reconheci, confira)"
+    linhas += [f"Categoria: {cat}", f"Carteira: {nome_carteira(carteira)}"]
+    if e.chave_acesso:
+        linhas.append("🔑 Chave da NFC-e lida: não tem como lançar duas vezes.")
+    if not r.valor_centavos:
+        linhas.append("\n❓ Não consegui ler o total. Responda com o valor (ex.: 14,48).")
+    elif not e.confianca_alta and r.valor_centavos == e.total_centavos:
+        outros = [brl_exato(v) for v in e.candidatos_total if v != r.valor_centavos]
+        aviso = f"também li {', '.join(outros)}" if outros else "o total não foi confirmado"
+        linhas.append(f"\n⚠️ Confira o valor: {aviso}.")
+    return "\n".join(linhas)
+
+
+def ja_registrado(row) -> str:
+    return (
+        f"🔁 Este comprovante já foi registrado:\n{linha_lancamento(row)}\nNada foi salvo de novo."
+    )
+
+
 def confirmacao(r: Rascunho, carteira: str, hoje: date, ouvido: str | None = None) -> str:
+    if r.extracao is not None:
+        return confirmacao_comprovante(r, carteira, hoje)
     if r.tipo == "renda":
         cabeca = f"💰 Renda de <b>{brl_exato(r.valor_centavos)}</b>"
         linhas = [cabeca, f"Carteira: {nome_carteira(carteira)}"]
@@ -154,9 +206,7 @@ def mes_txt(r: ResumoMes) -> str:
         f"{brl(r.limite_variavel_centavos)}",
     ]
     if r.ritmo_diario_centavos is not None:
-        linhas.append(
-            f"Ritmo diário: {brl(r.ritmo_diario_centavos)}/dia ({r.dias_restantes} dias)"
-        )
+        linhas.append(f"Ritmo diário: {brl(r.ritmo_diario_centavos)}/dia ({r.dias_restantes} dias)")
     linhas.append(f"Aportado no mês: {brl(r.aporte_realizado_centavos)}")
     if r.meta:
         m = r.meta

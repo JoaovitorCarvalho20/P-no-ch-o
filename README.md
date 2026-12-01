@@ -12,7 +12,7 @@ Bot financeiro pessoal no Telegram + painel web (Streamlit). O plano completo, c
 | 3. Áudio | ✅ faster-whisper local |
 | 4. Fixos automatizados | ✅ avisos diários (vencimento, atraso, reembolso) |
 | 5. Painel | ✅ Streamlit, 6 páginas, tema escuro, funciona no celular |
-| 6. Comprovantes | — |
+| 6. Comprovantes | ✅ foto e PDF lidos localmente (QR da NFC-e + Tesseract + pdfplumber), sem duplicatas |
 | 7. Deploy | ✅ Docker Compose no servidor, painel via Tailscale (`:8444`), backup cifrado diário ([deploy/README.md](deploy/README.md)) |
 
 ## Preparar o ambiente
@@ -77,6 +77,25 @@ fazem chamadas externas.
 | Lançamentos | lista filtrável e download do comprovante (quando houver) |
 
 O mês exibido é escolhido no menu lateral. Bot e painel usam o mesmo SQLite em modo WAL.
+
+## Comprovantes (Fase 6)
+
+Mande ao bot a **foto do cupom**, uma imagem como arquivo ou o **PDF da nota**. Tudo é lido
+no próprio servidor, sem serviços externos nem modelo de IA:
+
+- **PDF com texto:** `pdfplumber` (exato). PDF escaneado é tratado como foto.
+- **Foto:** o QR code da NFC-e (`zxing-cpp`) dá a **chave de acesso** de 44 dígitos (com
+  dígito verificador conferido); o **Tesseract** (OCR em português) lê loja, data, total e
+  itens. Antes do OCR a foto é recortada, ampliada e tem a iluminação compensada.
+- **Total por votação:** linha TOTAL, forma de pagamento, `VALOR:` do cartão e soma dos itens
+  (descontando o desconto, se houver). Sem duas fontes concordando, a confirmação avisa e
+  oferece os outros valores lidos como botões. Sem total legível, o bot pede o valor.
+- **Duplicatas:** hash = chave da NFC-e, ou SHA-256 de loja+data+valor. Foto e PDF do mesmo
+  cupom geram um único lançamento ("já registrado").
+- O original fica em `data/comprovantes/AAAA/MM/` (permissão 600) e pode ser baixado na página
+  Lançamentos do painel. Arquivos de confirmações abandonadas são apagados em 24 h.
+
+Dica: foto de perto, papel esticado e sem sombra. Se der, mande o PDF.
 
 ## Organização
 

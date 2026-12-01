@@ -16,10 +16,13 @@ ENV PYTHONUNBUFFERED=1 \
     HF_HOME=/app/cache/huggingface \
     HF_HUB_DISABLE_TELEMETRY=1
 
-# 3) Pacotes do sistema: age (cifra o backup) e tzdata (fuso para o `date` do backup).
+# 3) Pacotes do sistema: age (cifra o backup), tzdata (fuso para o `date` do backup) e
+#    Tesseract com o idioma português (OCR das fotos de comprovante).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends age tzdata \
+ && apt-get install -y --no-install-recommends age tzdata tesseract-ocr tesseract-ocr-por \
  && rm -rf /var/lib/apt/lists/*
+# O OCR usa no máximo 2 threads: o servidor tem 4 e roda outros serviços.
+ENV OMP_THREAD_LIMIT=2
 
 WORKDIR /app
 

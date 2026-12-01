@@ -12,3 +12,5 @@ logs/
 *.db-shm
 backups/
 cache/
+amostra/
+amostras/

@@ -29,6 +29,9 @@ PALAVRAS_CHAVE: dict[str, tuple[str, ...]] = {
         "mercado", "supermercado", "almoco", "jantar", "janta", "lanche", "restaurante",
         "ifood", "padaria", "cafe", "pizza", "comida", "feira", "acougue", "hortifruti",
         "sorvete", "hamburguer", "marmita", "pao", "acai",
+        # produtos comuns em cupom fiscal
+        "choc", "chocolate", "energetico", "refrigerante", "refri", "biscoito", "bolacha",
+        "leite", "arroz", "feijao", "carne", "frango", "queijo", "presunto", "iogurte",
     ),
     "transporte": (
         "uber", "onibus", "metro", "gasolina", "combustivel", "estacionamento",
@@ -78,10 +81,16 @@ class Rascunho:
     data: date
     texto_original: str
     origem: str = "texto"
+    # comprovante (foto/PDF): arquivo aguardando confirmação e o que foi lido dele
+    arquivo: str | None = None
+    extracao: object | None = None  # app.parsers.comprovante.Extracao
 
     def com_categoria(self, categoria: str) -> Rascunho:
         """Escolher uma categoria transforma o rascunho em gasto (uma renda vira gasto)."""
         return replace(self, tipo="gasto", categoria=categoria, categoria_detectada=True)
+
+    def com_valor(self, valor_centavos: int) -> Rascunho:
+        return replace(self, valor_centavos=valor_centavos)
 
 
 def normalizar(texto: str) -> str:
