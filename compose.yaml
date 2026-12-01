@@ -57,8 +57,9 @@ services:
     environment:
       API_HOST: 0.0.0.0
       API_PORT: "8601"
-    expose:
-      - "8601"
+    ports:
+      # só no localhost do servidor (túnel SSH de manutenção); fora da rede nada alcança
+      - "127.0.0.1:8601:8601"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8601/api/saude', timeout=3)"]
       interval: 30s
