@@ -99,7 +99,7 @@ def excluir(conn: sqlite3.Connection, lancamento_id: int) -> None:
     """Exclui o lançamento e devolve o fixo vinculado (se houver) para 'pendente'."""
     with conn:
         conn.execute(
-            "UPDATE fixos_mes SET status = 'pendente', lancamento_id = NULL"
+            "UPDATE fixos_mes SET status = 'pendente', lancamento_id = NULL, reembolso_enviado = 0"
             " WHERE lancamento_id = ?",
             (lancamento_id,),
         )

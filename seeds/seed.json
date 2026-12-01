@@ -11,14 +11,15 @@
     "va_dia_recarga": "",
     "va_alerta_saldo": "150",
     "variavel_previsto_padrao": "100",
-    "limite_variavel": ""
+    "limite_variavel": "",
+    "salario_dia_virada": "25"
   },
   "fixos": [
-    {"nome": "Contas de casa", "valor_total": "250", "parte_empresa": "0", "dia_vencimento": null, "eventual_pagador": "pai"},
-    {"nome": "Jiu-jítsu", "valor_total": "100", "parte_empresa": "0", "dia_vencimento": null, "eventual_pagador": null},
-    {"nome": "Lente de contato", "valor_total": "400", "parte_empresa": "0", "dia_vencimento": null, "eventual_pagador": "pai"},
-    {"nome": "Claude", "valor_total": "110", "parte_empresa": "0", "dia_vencimento": null, "eventual_pagador": null},
-    {"nome": "Alura", "valor_total": "120", "parte_empresa": "60", "dia_vencimento": null, "eventual_pagador": null}
+    {"nome": "Contas de casa", "valor_total": "250", "parte_empresa": "0", "dia_vencimento": 1, "eventual_pagador": "pai"},
+    {"nome": "Jiu-jítsu", "valor_total": "100", "parte_empresa": "0", "dia_vencimento": 1, "eventual_pagador": null},
+    {"nome": "Lente de contato", "valor_total": "400", "parte_empresa": "0", "dia_vencimento": 1, "eventual_pagador": "pai"},
+    {"nome": "Claude", "valor_total": "110", "parte_empresa": "0", "dia_vencimento": 1, "eventual_pagador": null},
+    {"nome": "Alura", "valor_total": "120", "parte_empresa": "60", "dia_vencimento": 1, "eventual_pagador": null}
   ],
   "metas": [
     {"nome": "caixinha ate janeiro", "valor_alvo": "5000", "data_alvo": "2027-01-31", "carteira": "caixinha"}

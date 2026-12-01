@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
-from datetime import date
+from datetime import date, time
 
 from telegram import BotCommand, Update
 from telegram.ext import (
@@ -16,6 +16,7 @@ from telegram.ext import (
     filters,
 )
 
+from app.bot import avisos
 from app.bot import handlers as h
 from app.parsers.audio import Transcritor
 from app.parsers.llm import ExtratorLLM, SemLLM
@@ -44,9 +45,17 @@ def construir_app(
     hoje: Callable[[], date],
     llm: ExtratorLLM | None = None,
     transcritor: Transcritor | None = None,
+    hora_avisos: time | None = None,
 ) -> Application:
+    """`hora_avisos` (com fuso) liga os avisos diários; None desliga (ex.: testes)."""
     app = Application.builder().token(token).post_init(_registrar_comandos).build()
-    app.bot_data.update(conn=conn, hoje=hoje, llm=llm or SemLLM(), transcritor=transcritor)
+    app.bot_data.update(
+        conn=conn, hoje=hoje, llm=llm or SemLLM(), transcritor=transcritor,
+        owner=owner_chat_id, hora_avisos=hora_avisos,
+    )
+    if hora_avisos is not None:
+        app.job_queue.run_daily(avisos.enviar_avisos, time=hora_avisos, name="avisos")
+        app.job_queue.run_once(avisos.avisos_ao_iniciar, when=5, name="avisos-inicio")
 
     app.add_handler(TypeHandler(Update, h.porteiro(owner_chat_id)), group=-1)
 
@@ -63,6 +72,7 @@ def construir_app(
     app.add_handler(CallbackQueryHandler(h.botao_desfazer, pattern=r"^dz:"))
     app.add_handler(CallbackQueryHandler(h.botao_pagar, pattern=r"^pg:"))
     app.add_handler(CallbackQueryHandler(h.botao_valor, pattern=r"^vl:"))
+    app.add_handler(CallbackQueryHandler(h.botao_reembolso, pattern=r"^rb:"))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, h.texto_livre))
     app.add_handler(MessageHandler(filters.VOICE | filters.AUDIO, h.audio))
     app.add_error_handler(h.erro)

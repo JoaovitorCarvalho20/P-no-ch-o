@@ -10,7 +10,7 @@ Bot financeiro pessoal no Telegram + painel web (Streamlit). O plano completo, c
 | 1. Banco e regras de cálculo | ✅ (teste de regressão: fixos 920, folga 380, aporte 1.000) |
 | 2. Bot por texto | ✅ (fallback LLM com interface pronta, sem provedor ainda) |
 | 3. Áudio | ✅ faster-whisper local |
-| 4. Fixos automatizados | parcial: `/pagou_outro` e atraso já funcionam; faltam avisos agendados e lembrete da Alura |
+| 4. Fixos automatizados | ✅ avisos diários (vencimento, atraso, reembolso) |
 | 5. Painel | — |
 | 6. Comprovantes | — |
 | 7. Deploy | — |
@@ -47,6 +47,17 @@ do servidor. O arquivo fica numa pasta temporária e é apagado logo após a tra
 - Números falados viram dígitos (`vinte e cinco reais` → 25; `quarenta e cinco e noventa` → 45,90).
 - Valor ambíguo (`sessenta ou setenta`) gera botões com cada opção.
 - Áudios acima de 2 minutos são recusados.
+
+## Fixos e salário (Fase 4)
+
+- Todos os fixos vencem no **dia 1**. Às `HORA_AVISOS` (padrão 9h) o bot manda os que vencem
+  hoje, com botões "Paguei". No dia seguinte, os que ficaram pendentes viram **atrasados** e
+  são avisados uma vez. Se o bot subir depois do horário, manda o aviso do dia na hora; se
+  reiniciar, não repete.
+- Fixo com parte da empresa (Alura): ao pagar, o bot lembra de mandar o comprovante e repete
+  o lembrete diariamente até você tocar em "Já enviei".
+- **Salário no fim do mês:** renda recebida a partir do dia 25 (`salario_dia_virada`) conta
+  para o mês seguinte. O salário de 30/11 paga dezembro.
 
 ## Organização
 

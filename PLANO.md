@@ -318,8 +318,8 @@ Limite para variável sem comprometer o aporte: calculado (2400 − 920 − 1000
 
 1. **Transcrição:** API da OpenAI (paga por uso, simples) ou faster-whisper local (sem custo recorrente, mais lento no servidor)? Qual o hardware do servidor?
 2. **Visão para comprovantes:** qual provedor usar? Se a privacidade for prioridade, considerar OCR local (Tesseract) como primeira tentativa.
-3. **Dia de vencimento** de cada fixo: quais são?
-4. **Lente de contato:** pagamento mensal fixo ou compra periódica? Se periódica, lançar como anual dividido por 12.
+3. ~~**Dia de vencimento** de cada fixo~~ → todos no dia 1 (salário cai no último dia do mês e conta para o mês seguinte; renda a partir do dia 25 vira competência do mês seguinte).
+4. ~~**Lente de contato:** mensal ou periódica?~~ → fixo mensal de R$ 400.
 5. **Pagamentos do pai:** quais fixos ele paga em algumas ocasiões? Isso muda a contagem do mês.
 6. **VA Swile:** regras de validade do saldo e de saque, confirmadas no app. Até lá, o sistema não assume nenhuma delas.
 7. **13º salário:** se houver em dezembro, entra como renda extra e reduz o aporte necessário.

@@ -49,14 +49,32 @@ def test_desfazer_pagamento_volta_para_pendente(conn_seed):
 
 
 def test_atrasados(conn_seed):
+    # todos vencem dia 1 no seed
+    assert fixos.atualizar_atrasados(conn_seed, date(2026, 12, 1)) == []
+    fixos.pagar(conn_seed, fixos.buscar_por_nome(conn_seed, "claude")["id"], date(2026, 12, 1))
+    novos = fixos.atualizar_atrasados(conn_seed, date(2026, 12, 2))
+    assert len(novos) == 4 and "Claude" not in {f.nome for f in novos}
+    # não repete o aviso
+    assert fixos.atualizar_atrasados(conn_seed, date(2026, 12, 20)) == []
+
+
+def test_sem_vencimento_nunca_atrasa(conn_seed):
     jj = fixos.buscar_por_nome(conn_seed, "jiu")
     fixos.salvar(conn_seed, fixo_id=jj["id"], nome=jj["nome"], valor_total_centavos=10000,
-                 dia_vencimento=10)
-    assert fixos.atualizar_atrasados(conn_seed, date(2026, 12, 10)) == []
-    novos = fixos.atualizar_atrasados(conn_seed, date(2026, 12, 11))
-    assert [f.nome for f in novos] == ["Jiu-jítsu"]
-    # sem vencimento definido, os demais continuam pendentes; e não repete o aviso
-    assert fixos.atualizar_atrasados(conn_seed, date(2026, 12, 20)) == []
+                 dia_vencimento=None)
+    novos = fixos.atualizar_atrasados(conn_seed, date(2026, 12, 20))
+    assert "Jiu-jítsu" not in {f.nome for f in novos}
+
+
+def test_pagar_atrasado_e_reembolso(conn_seed):
+    fixos.atualizar_atrasados(conn_seed, date(2026, 12, 5))
+    alura = fixos.buscar_por_nome(conn_seed, "alura")
+    fixos.pagar(conn_seed, alura["id"], date(2026, 12, 5))
+    item = next(f for f in fixos.do_mes(conn_seed, "2026-12") if f.nome == "Alura")
+    assert item.status == "pago" and item.aguarda_reembolso
+    fixos.marcar_reembolso_enviado(conn_seed, alura["id"], "2026-12")
+    item = next(f for f in fixos.do_mes(conn_seed, "2026-12") if f.nome == "Alura")
+    assert not item.aguarda_reembolso
 
 
 def test_vencimento_31_em_fevereiro(conn_seed):

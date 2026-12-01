@@ -7,12 +7,13 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from app.services import carteiras, configuracoes, fixos
 from app.services.carteiras import CAIXINHA, SALARIO, VA
 from app.services.dinheiro import dividir_arredondando_para_cima
 from app.services.periodo import (
+    dia_no_mes,
     meses_entre_inclusive,
     primeiro_dia,
     somar_meses,
@@ -74,8 +75,20 @@ def _no_periodo(inicio: date, fim: date) -> tuple[str, tuple]:
     return "l.data BETWEEN ? AND ?", (inicio.isoformat(), fim.isoformat())
 
 
+DIA_VIRADA_SALARIO_PADRAO = 25
+
+
+def periodo_da_renda(conn: sqlite3.Connection, mes: str) -> tuple[date, date]:
+    """Renda recebida a partir do dia de virada vale para o mês seguinte (o salário cai no fim
+    do mês e paga o mês que vem). Ex.: virada 25 -> dezembro = 25/11 a 24/12."""
+    dia = int(configuracoes.obter(conn, "salario_dia_virada") or DIA_VIRADA_SALARIO_PADRAO)
+    inicio = dia_no_mes(somar_meses(mes, -1), dia)
+    fim = dia_no_mes(mes, dia) - timedelta(days=1)
+    return inicio, fim
+
+
 def renda_do_mes(conn: sqlite3.Connection, mes: str) -> tuple[int, bool]:
-    periodo, p = _no_periodo(primeiro_dia(mes), ultimo_dia(mes))
+    periodo, p = _no_periodo(*periodo_da_renda(conn, mes))
     recebida = _soma(
         conn,
         f"l.tipo = 'renda' AND l.carteira_id = ? AND {periodo}",

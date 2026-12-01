@@ -20,3 +20,12 @@ def conn():
 def conn_seed(conn):
     aplicar_seed(conn, HOJE)
     return conn
+
+
+@pytest.fixture
+def ctx(conn_seed):
+    """Contexto falso do Telegram para chamar handlers sem rede."""
+    from app.parsers.llm import SemLLM
+    from tests.test_bot_fluxo import Ctx
+
+    return Ctx(bot_data={"conn": conn_seed, "hoje": lambda: HOJE, "llm": SemLLM()})

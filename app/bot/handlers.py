@@ -17,7 +17,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ChatAction, ParseMode
 from telegram.ext import ApplicationHandlerStop, ContextTypes
 
-from app.bot import textos
+from app.bot import avisos, textos
 from app.parsers.audio import Transcritor
 from app.parsers.llm import ExtratorLLM
 from app.parsers.numeros import fala_para_digitos
@@ -135,16 +135,23 @@ def _teclado_fixos_a_pagar(itens: list[fixos.FixoDoMes]) -> InlineKeyboardMarkup
     return InlineKeyboardMarkup(botoes) if botoes else None
 
 
-def _efetivar_pagamento(conn, fixo_id: int, hoje: date) -> str:
+def _efetivar_pagamento(
+    conn, fixo_id: int, hoje: date
+) -> tuple[str, InlineKeyboardMarkup | None]:
     try:
         fixos.pagar(conn, fixo_id, hoje)
     except fixos.FixoJaPago as e:
-        return f"{escape(str(e))} já está pago neste mês."
+        return f"{escape(str(e))} já está pago neste mês.", None
     fixo = fixos.obter(conn, fixo_id)
-    return (
+    texto = (
         f"✅ {escape(fixo['nome'])} pago: {textos.brl(fixos.custo_meu(fixo))}\n"
         "Use /desfazer se foi engano."
     )
+    mes = mes_de(hoje)
+    item = next(f for f in fixos.do_mes(conn, mes) if f.fixo_id == fixo_id)
+    if item.aguarda_reembolso:
+        return f"{texto}\n\n{avisos.texto_reembolso(item)}", avisos.teclado_reembolso(fixo_id, mes)
+    return texto, None
 
 
 async def pagar_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -164,7 +171,7 @@ async def pagar_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             update, f"Não achei um fixo único com “{escape(termo)}”. Veja a lista em /fixos."
         )
         return
-    await _responder(update, _efetivar_pagamento(conn, fixo["id"], hoje))
+    await _responder(update, *_efetivar_pagamento(conn, fixo["id"], hoje))
 
 
 async def pagou_outro_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -405,8 +412,16 @@ async def botao_pagar(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     query = update.callback_query
     await query.answer()
     fixo_id = int(query.data.split(":")[1])
-    texto = _efetivar_pagamento(_conn(context), fixo_id, _hoje(context))
-    await query.edit_message_text(texto, parse_mode=ParseMode.HTML)
+    texto, teclado = _efetivar_pagamento(_conn(context), fixo_id, _hoje(context))
+    await query.edit_message_text(texto, parse_mode=ParseMode.HTML, reply_markup=teclado)
+
+
+async def botao_reembolso(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer()
+    _, fixo_id, mes = query.data.split(":")
+    fixos.marcar_reembolso_enviado(_conn(context), int(fixo_id), mes)
+    await query.edit_message_text("📧 Anotado: comprovante enviado. Não lembro mais este mês.")
 
 
 async def erro(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:

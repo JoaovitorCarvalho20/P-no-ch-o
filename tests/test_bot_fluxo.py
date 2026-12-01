@@ -9,7 +9,6 @@ from telegram.ext import ApplicationHandlerStop
 
 from app.bot import handlers as h
 from app.bot.app import construir_app
-from app.parsers.llm import SemLLM
 from app.services import carteiras, fixos, lancamentos
 from tests.conftest import HOJE
 
@@ -54,11 +53,6 @@ class Ctx:
     bot_data: dict
     chat_data: dict = field(default_factory=dict)
     args: list = field(default_factory=list)
-
-
-@pytest.fixture
-def ctx(conn_seed):
-    return Ctx(bot_data={"conn": conn_seed, "hoje": lambda: HOJE, "llm": SemLLM()})
 
 
 def rodar(coro):

@@ -28,6 +28,7 @@ class Settings:
     tz_name: str
     whisper_modelo: str  # vazio desliga a transcrição
     whisper_device: str
+    hora_avisos: str  # 'HH:MM' no fuso TZ_NAME
 
     @property
     def tz(self) -> ZoneInfo:
@@ -49,4 +50,5 @@ def load_settings() -> Settings:
         tz_name=os.getenv("TZ_NAME", "America/Sao_Paulo"),
         whisper_modelo=os.getenv("WHISPER_MODEL", "small").strip(),
         whisper_device=os.getenv("WHISPER_DEVICE", "cpu").strip(),
+        hora_avisos=os.getenv("HORA_AVISOS", "09:00").strip(),
     )

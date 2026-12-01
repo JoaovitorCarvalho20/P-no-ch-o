@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
+from datetime import time
 
 from telegram import Update
 
@@ -45,9 +46,11 @@ def main(argv: list[str] | None = None) -> int:
         if settings.whisper_modelo
         else None
     )
+    hora, minuto = (int(x) for x in settings.hora_avisos.split(":"))
     app = construir_app(
         settings.telegram_token, settings.owner_chat_id, conn, settings.hoje,
         transcritor=transcritor,
+        hora_avisos=time(hora, minuto, tzinfo=settings.tz),
     )
     if args.check:
         log.info("configuração ok")

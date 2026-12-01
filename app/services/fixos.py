@@ -26,6 +26,16 @@ class FixoDoMes:
     vencimento: date | None
     status: str
     lancamento_id: int | None
+    reembolso_enviado: bool = False
+
+    @property
+    def aguarda_reembolso(self) -> bool:
+        """Pago por você, com parte da empresa, e o comprovante ainda não foi enviado."""
+        return (
+            self.status == "pago"
+            and self.parte_empresa_centavos > 0
+            and not self.reembolso_enviado
+        )
 
 
 def custo_meu(row: sqlite3.Row) -> int:
@@ -101,7 +111,7 @@ def gerar_mes(conn: sqlite3.Connection, mes: str) -> int:
 def do_mes(conn: sqlite3.Connection, mes: str) -> list[FixoDoMes]:
     gerar_mes(conn, mes)
     rows = conn.execute(
-        "SELECT f.*, fm.status, fm.lancamento_id FROM fixos_mes fm"
+        "SELECT f.*, fm.status, fm.lancamento_id, fm.reembolso_enviado FROM fixos_mes fm"
         " JOIN fixos f ON f.id = fm.fixo_id WHERE fm.mes = ? ORDER BY f.id",
         (mes,),
     ).fetchall()
@@ -116,9 +126,18 @@ def do_mes(conn: sqlite3.Connection, mes: str) -> list[FixoDoMes]:
             vencimento=dia_no_mes(mes, r["dia_vencimento"]) if r["dia_vencimento"] else None,
             status=r["status"],
             lancamento_id=r["lancamento_id"],
+            reembolso_enviado=bool(r["reembolso_enviado"]),
         )
         for r in rows
     ]
+
+
+def marcar_reembolso_enviado(conn: sqlite3.Connection, fixo_id: int, mes: str) -> None:
+    with conn:
+        conn.execute(
+            "UPDATE fixos_mes SET reembolso_enviado = 1 WHERE fixo_id = ? AND mes = ?",
+            (fixo_id, mes),
+        )
 
 
 def _status_atual(conn: sqlite3.Connection, fixo_id: int, mes: str) -> str:
