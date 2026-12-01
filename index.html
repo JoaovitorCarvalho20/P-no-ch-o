@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel financeiro</title>
+<style>
+  :root {
+    --bg: #0f1115; --card: #181b22; --txt: #e8eaf0; --mut: #8b91a1;
+    --ok: #3ecf8e; --warn: #f5b942; --bad: #ef5d60; --acc: #6ea8fe; --line: #262a33;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+         background: var(--bg); color: var(--txt); }
+  header { padding: 16px 16px 8px; }
+  header h1 { font-size: 18px; margin: 0; }
+  header p { margin: 4px 0 0; color: var(--mut); font-size: 13px; }
+  main { padding: 8px 12px 32px; display: grid; gap: 12px; max-width: 980px; margin: 0 auto; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .label { color: var(--mut); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .value { font-size: 22px; font-weight: 600; margin-top: 6px; }
+  .sub { color: var(--mut); font-size: 12px; margin-top: 4px; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  h2 { font-size: 14px; margin: 0 0 10px; color: var(--mut); font-weight: 500; }
+  .bar { height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; margin-top: 10px; }
+  .bar > span { display: block; height: 100%; background: var(--acc); border-radius: 99px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { padding: 7px 0; border-bottom: 1px solid var(--line); }
+  td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.total td { font-weight: 600; border-bottom: none; padding-top: 10px; }
+  svg { width: 100%; height: auto; display: block; }
+  .note { color: var(--mut); font-size: 12px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Meu mês</h1>
+  <p>Novembro/2026 · valores em R$</p>
+</header>
+
+<main>
+
+  <!-- Resumo do mês -->
+  <section class="grid">
+    <div class="card">
+      <div class="label">Salário líquido</div>
+      <div class="value">2.400</div>
+      <div class="sub">recebido no mês</div>
+    </div>
+    <div class="card">
+      <div class="label">Gastos fixos</div>
+      <div class="value">920</div>
+      <div class="sub">contas, lente, jiu-jítsu, Claude, Alura</div>
+    </div>
+    <div class="card">
+      <div class="label">Pode investir</div>
+      <div class="value ok">1.000</div>
+      <div class="sub">meta de aporte do mês</div>
+    </div>
+    <div class="card">
+      <div class="label">Folga do mês</div>
+      <div class="value warn">380</div>
+      <div class="sub">para lazer e imprevistos</div>
+    </div>
+  </section>
+
+  <!-- Meta da caixinha -->
+  <section class="card">
+    <h2>Meta da caixinha · até janeiro</h2>
+    <div style="display:flex;justify-content:space-between;align-items:baseline">
+      <div><span class="value">3.000</span> <span class="sub">de 5.000</span></div>
+      <div class="sub">faltam 2.000 · ~1.000 por mês</div>
+    </div>
+    <div class="bar"><span style="width:60%"></span></div>
+    <div class="note">Tendência: se aportar 1.000 em dezembro e janeiro, fecha a meta no fim de janeiro.</div>
+  </section>
+
+  <!-- VA e transporte -->
+  <section class="grid">
+    <div class="card">
+      <div class="label">VA Swile</div>
+      <div class="value">1.200</div>
+      <div class="sub">saldo atual · de 900 mensais</div>
+      <div class="bar"><span style="width:100%;background:var(--ok)"></span></div>
+      <div class="note">Use no mercado e restaurante para não tirar do salário.</div>
+    </div>
+    <div class="card">
+      <div class="label">Transporte</div>
+      <div class="value">100</div>
+      <div class="sub">gasto variável previsto</div>
+    </div>
+  </section>
+
+  <!-- Fluxo do salário -->
+  <section class="card">
+    <h2>Como o salário é distribuído</h2>
+    <table>
+      <tr><td>Salário líquido</td><td>2.400</td></tr>
+      <tr><td>Contas de casa</td><td>− 250</td></tr>
+      <tr><td>Lente de contato</td><td>− 400</td></tr>
+      <tr><td>Jiu-jítsu</td><td>− 100</td></tr>
+      <tr><td>Claude</td><td>− 110</td></tr>
+      <tr><td>Alura (sua parte)</td><td>− 60</td></tr>
+      <tr><td>Transporte</td><td>− 100</td></tr>
+      <tr><td>Aporte na caixinha</td><td>− 1.000</td></tr>
+      <tr class="total"><td>Sobra para lazer e imprevistos</td><td class="ok">380</td></tr>
+    </table>
+  </section>
+
+  <!-- Tendência de gastos (exemplo) -->
+  <section class="card">
+    <h2>Tendência de gastos · exemplo</h2>
+    <svg id="trend" viewBox="0 0 600 220" role="img" aria-label="Gastos por mês"></svg>
+    <div class="note">Dados de exemplo para visualizar o gráfico. Quando o bot estiver ligado, os meses reais aparecem aqui.</div>
+  </section>
+
+</main>
+
+<script>
+  // Dados de exemplo: meses anteriores (substituir pelos reais depois)
+  const meses = ['Ago', 'Set', 'Out', 'Nov'];
+  const gastosVariaveis = [620, 540, 710, 480];
+  const limite = 540; // quanto sobra para variáveis sem comprometer o aporte
+
+  (function drawTrend() {
+    const svg = document.getElementById('trend');
+    const W = 600, H = 220, pad = { l: 40, r: 10, t: 16, b: 28 };
+    const max = Math.max(...gastosVariaveis, limite) * 1.15;
+    const bw = (W - pad.l - pad.r) / meses.length;
+    const y = v => pad.t + (H - pad.t - pad.b) * (1 - v / max);
+    let out = '';
+    // linha de referência
+    out += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(limite)}" y2="${y(limite)}"
+             stroke="#f5b942" stroke-dasharray="5 4"/>`;
+    out += `<text x="${W - pad.r}" y="${y(limite) - 6}" fill="#f5b942" font-size="11" text-anchor="end">
+             limite ${limite}</text>`;
+    gastosVariaveis.forEach((v, i) => {
+      const x = pad.l + i * bw + bw * 0.2;
+      const h = (H - pad.t - pad.b) * (v / max);
+      const cor = v > limite ? '#ef5d60' : '#6ea8fe';
+      out += `<rect x="${x}" y="${y(v)}" width="${bw * 0.6}" height="${h}" rx="6" fill="${cor}"/>`;
+      out += `<text x="${x + bw * 0.3}" y="${y(v) - 6}" fill="#e8eaf0" font-size="12" text-anchor="middle">${v}</text>`;
+      out += `<text x="${x + bw * 0.3}" y="${H - 8}" fill="#8b91a1" font-size="12" text-anchor="middle">${meses[i]}</text>`;
+    });
+    svg.innerHTML = out;
+  })();
+</script>
+</body>
+</html>

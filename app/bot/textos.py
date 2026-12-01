@@ -1,0 +1,193 @@
+"""Textos das respostas do bot (HTML do Telegram). Funções puras, sem acesso ao banco."""
+
+from __future__ import annotations
+
+from datetime import date
+from html import escape
+
+from app.parsers.texto import CATEGORIAS, Rascunho
+from app.services.dinheiro import formatar
+from app.services.fixos import FixoDoMes
+from app.services.resumo import ResumoMes
+
+NOMES_CARTEIRA = {"salario": "Salário", "va_swile": "VA Swile", "caixinha": "Caixinha"}
+MESES = (
+    "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+    "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+)
+ICONE_STATUS = {"pendente": "⏳", "pago": "✅", "pago_outro": "🤝", "atrasado": "⚠️"}
+NOME_STATUS = {
+    "pendente": "pendente", "pago": "pago", "pago_outro": "pago por outro", "atrasado": "atrasado",
+}
+
+AJUDA = (
+    "<b>Como lançar</b>\n"
+    "Mande uma mensagem como <i>gastei 45,90 no mercado</i>, <i>uber 23 ontem</i> "
+    "ou <i>farmácia 32,50 28/11</i>. Também pode mandar um áudio "
+    "(<i>almoço, vinte e cinco reais</i>). Eu confirmo antes de salvar.\n\n"
+    "<b>Comandos</b>\n"
+    "/hoje · gastos de hoje e total do mês\n"
+    "/saldo · saldo de cada carteira\n"
+    "/mes · resumo do mês\n"
+    "/fixos · fixos do mês e status\n"
+    "/pagar <i>fixo</i> · marca um fixo como pago\n"
+    "/pagou_outro <i>fixo quem</i> · fixo pago por outra pessoa\n"
+    "/aporte <i>valor</i> · aporte na caixinha\n"
+    "/desfazer · desfaz o último lançamento"
+)
+
+
+def brl(centavos: int) -> str:
+    return formatar(centavos, simbolo=True)
+
+
+def nome_carteira(nome: str) -> str:
+    return NOMES_CARTEIRA.get(nome, nome)
+
+
+def nome_categoria(cat: str | None) -> str:
+    return CATEGORIAS.get(cat or "", cat or "—")
+
+
+def data_curta(d: date, hoje: date) -> str:
+    if d == hoje:
+        return f"hoje ({d:%d/%m})"
+    if (hoje - d).days == 1:
+        return f"ontem ({d:%d/%m})"
+    return f"{d:%d/%m/%Y}" if d.year != hoje.year else f"{d:%d/%m}"
+
+
+def nome_mes(mes: str) -> str:
+    ano, m = mes.split("-")
+    return f"{MESES[int(m) - 1].capitalize()}/{ano}"
+
+
+def brl_exato(centavos: int) -> str:
+    """Sempre com centavos (R$ 25,00): usado onde o valor precisa ser conferido."""
+    return formatar(centavos, simbolo=True, centavos_sempre=True)
+
+
+def _ouvi(ouvido: str | None) -> list[str]:
+    return [f"🎧 Ouvi: “{escape(ouvido)}”", ""] if ouvido else []
+
+
+def pergunta_valor(ouvido: str | None) -> str:
+    return "\n".join([*_ouvi(ouvido), "Entendi mais de um valor. Qual é o certo?"])
+
+
+def nao_entendi(ouvido: str | None) -> str:
+    dica = (
+        "Não entendi o valor. Fale algo como <i>almoço, vinte e cinco reais</i>."
+        if ouvido
+        else "Não entendi o valor. Mande algo como <i>45,90 mercado</i> "
+        "(um valor só por mensagem). /ajuda"
+    )
+    return "\n".join([*_ouvi(ouvido), dica])
+
+
+def confirmacao(r: Rascunho, carteira: str, hoje: date, ouvido: str | None = None) -> str:
+    if r.tipo == "renda":
+        cabeca = f"💰 Renda de <b>{brl_exato(r.valor_centavos)}</b>"
+        linhas = [cabeca, f"Carteira: {nome_carteira(carteira)}"]
+    else:
+        cabeca = f"🧾 Gasto de <b>{brl_exato(r.valor_centavos)}</b>"
+        cat = nome_categoria(r.categoria)
+        if not r.categoria_detectada:
+            cat += " (não reconheci, confira)"
+        linhas = [cabeca, f"Categoria: {cat}", f"Carteira: {nome_carteira(carteira)}"]
+    linhas += [f"Data: {data_curta(r.data, hoje)}", f"Descrição: {escape(r.descricao)}"]
+    return "\n".join([*_ouvi(ouvido), *linhas])
+
+
+def salvo(r: Rascunho, carteira: str, saldo_carteira: int, alerta_va: int | None) -> str:
+    linhas = [
+        f"✅ Salvo: {brl_exato(r.valor_centavos)} · {escape(r.descricao)}",
+        f"Saldo {nome_carteira(carteira)}: {brl(saldo_carteira)}",
+    ]
+    if alerta_va is not None:
+        linhas.append(f"⚠️ VA abaixo de {brl(alerta_va)}")
+    return "\n".join(linhas)
+
+
+def linha_lancamento(row) -> str:
+    quem = "" if row["pagador"] == "eu" else f" · pago por {escape(row['pagador'])}"
+    return (
+        f"• {brl(row['valor_centavos'])} · {nome_categoria(row['categoria'])} · "
+        f"{nome_carteira(row['carteira'])} · {escape(row['descricao'] or '')}{quem}"
+    )
+
+
+def hoje_txt(gastos_hoje: list, r: ResumoMes, hoje: date) -> str:
+    linhas = [f"<b>Hoje ({hoje:%d/%m})</b>"]
+    if gastos_hoje:
+        linhas += [linha_lancamento(g) for g in gastos_hoje]
+        total = sum(g["valor_centavos"] for g in gastos_hoje if g["pagador"] == "eu")
+        linhas.append(f"Total hoje: <b>{brl(total)}</b>")
+    else:
+        linhas.append("Nenhum gasto hoje.")
+    linhas += [
+        "",
+        f"<b>{nome_mes(r.mes)}</b>",
+        f"Variável (salário): {brl(r.gastos_variaveis_mes_centavos)} de "
+        f"{brl(r.limite_variavel_centavos)}",
+        f"VA: {brl(r.gastos_va_mes_centavos)}",
+        f"Total de gastos no mês: {brl(r.gastos_total_mes_centavos)}",
+    ]
+    return "\n".join(linhas)
+
+
+def saldo_txt(saldos: dict[str, int]) -> str:
+    linhas = ["<b>Saldos</b>"]
+    linhas += [f"{nome_carteira(n)}: {brl(v)}" for n, v in saldos.items()]
+    return "\n".join(linhas)
+
+
+def mes_txt(r: ResumoMes) -> str:
+    renda = brl(r.renda_centavos) + (" (prevista)" if r.renda_e_prevista else "")
+    folga = brl(r.folga_centavos) + (" ⚠️" if r.alerta_folga_negativa else "")
+    linhas = [
+        f"<b>{nome_mes(r.mes)}</b>",
+        f"Renda: {renda}",
+        f"Fixos (sua parte): {brl(r.fixos_meu_centavos)}",
+    ]
+    if r.fixos_pagos_por_outros_centavos:
+        linhas.append(f"  pagos por outros: {brl(r.fixos_pagos_por_outros_centavos)}")
+    linhas += [
+        f"Variável previsto: {brl(r.variavel_previsto_centavos)}",
+        f"Aporte planejado: {brl(r.aporte_planejado_centavos)}",
+        f"<b>Folga: {folga}</b>",
+        f"<b>Pode investir: {brl(r.pode_investir_centavos)}</b>",
+        "",
+        f"Variável até agora: {brl(r.gastos_variaveis_mes_centavos)} de "
+        f"{brl(r.limite_variavel_centavos)}",
+    ]
+    if r.ritmo_diario_centavos is not None:
+        linhas.append(
+            f"Ritmo diário: {brl(r.ritmo_diario_centavos)}/dia ({r.dias_restantes} dias)"
+        )
+    linhas.append(f"Aportado no mês: {brl(r.aporte_realizado_centavos)}")
+    if r.meta:
+        m = r.meta
+        linhas.append(
+            f"Caixinha: {brl(m.saldo_atual_centavos)} de {brl(m.valor_alvo_centavos)}"
+            f" (faltam {brl(m.falta_centavos)})"
+        )
+    if r.alerta_folga_negativa:
+        linhas.append("\n⚠️ A folga ficou negativa: o aporte possível foi reduzido.")
+    return "\n".join(linhas)
+
+
+def fixos_txt(itens: list[FixoDoMes], mes: str) -> str:
+    linhas = [f"<b>Fixos · {nome_mes(mes)}</b>"]
+    for f in itens:
+        venc = f" · vence {f.vencimento:%d/%m}" if f.vencimento else ""
+        empresa = (
+            f" (empresa paga {brl(f.parte_empresa_centavos)})" if f.parte_empresa_centavos else ""
+        )
+        linhas.append(
+            f"{ICONE_STATUS[f.status]} {escape(f.nome)}: {brl(f.custo_meu_centavos)}"
+            f"{empresa}{venc} · {NOME_STATUS[f.status]}"
+        )
+    pendentes = sum(f.custo_meu_centavos for f in itens if f.status in ("pendente", "atrasado"))
+    linhas.append(f"\nFalta pagar: {brl(pendentes)}")
+    return "\n".join(linhas)

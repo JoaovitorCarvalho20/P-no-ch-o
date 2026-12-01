@@ -1,0 +1,30 @@
+{
+  "_nota": "Valores em reais. Datas 'hoje' viram a data da carga. Ver PLANO.md seção 10.",
+  "carteiras": [
+    {"nome": "salario", "tipo": "renda"},
+    {"nome": "va_swile", "tipo": "beneficio"},
+    {"nome": "caixinha", "tipo": "investimento"}
+  ],
+  "configuracoes": {
+    "salario_liquido": "2400",
+    "va_recarga_mensal": "900",
+    "va_dia_recarga": "",
+    "va_alerta_saldo": "150",
+    "variavel_previsto_padrao": "100",
+    "limite_variavel": ""
+  },
+  "fixos": [
+    {"nome": "Contas de casa", "valor_total": "250", "parte_empresa": "0", "dia_vencimento": null, "eventual_pagador": "pai"},
+    {"nome": "Jiu-jítsu", "valor_total": "100", "parte_empresa": "0", "dia_vencimento": null, "eventual_pagador": null},
+    {"nome": "Lente de contato", "valor_total": "400", "parte_empresa": "0", "dia_vencimento": null, "eventual_pagador": "pai"},
+    {"nome": "Claude", "valor_total": "110", "parte_empresa": "0", "dia_vencimento": null, "eventual_pagador": null},
+    {"nome": "Alura", "valor_total": "120", "parte_empresa": "60", "dia_vencimento": null, "eventual_pagador": null}
+  ],
+  "metas": [
+    {"nome": "caixinha ate janeiro", "valor_alvo": "5000", "data_alvo": "2027-01-31", "carteira": "caixinha"}
+  ],
+  "saldos": [
+    {"carteira": "va_swile", "data": "hoje", "valor": "1200"},
+    {"carteira": "caixinha", "data": "hoje", "valor": "3000"}
+  ]
+}

@@ -1,0 +1,71 @@
+# Pé no Chão
+
+Bot financeiro pessoal no Telegram + painel web (Streamlit). O plano completo, com regras e fases, está em [PLANO.md](PLANO.md). O protótipo do painel é o [index.html](index.html).
+
+## Status
+
+| Fase | Situação |
+|---|---|
+| 0. Base do projeto | ✅ |
+| 1. Banco e regras de cálculo | ✅ (teste de regressão: fixos 920, folga 380, aporte 1.000) |
+| 2. Bot por texto | ✅ (fallback LLM com interface pronta, sem provedor ainda) |
+| 3. Áudio | ✅ faster-whisper local |
+| 4. Fixos automatizados | parcial: `/pagou_outro` e atraso já funcionam; faltam avisos agendados e lembrete da Alura |
+| 5. Painel | — |
+| 6. Comprovantes | — |
+| 7. Deploy | — |
+
+## Preparar o ambiente
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate   |   Linux: source .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env   # e preencha TELEGRAM_TOKEN e OWNER_CHAT_ID
+```
+
+## Comandos
+
+```bash
+pytest                       # testes
+ruff check .                 # lint
+python -m app.db init        # cria o banco, aplica migrações e o seed (só em banco vazio)
+python -m app.bot --check    # valida a configuração sem conectar
+python -m app.bot            # sobe o bot (cria o banco e aplica o seed na primeira vez)
+```
+
+Para descobrir seu `OWNER_CHAT_ID`, mande uma mensagem para o bot e abra
+`https://api.telegram.org/bot<TOKEN>/getUpdates`: o número está em `message.chat.id`.
+
+## Áudio (decisão da Fase 3)
+
+Transcrição com **faster-whisper rodando localmente**: sem custo por uso e o áudio não sai
+do servidor. O arquivo fica numa pasta temporária e é apagado logo após a transcrição.
+
+- Modelo em `WHISPER_MODEL` (padrão `small`, ~480 MB, baixado na primeira transcrição para
+  `~/.cache/huggingface`). Em servidor fraco, use `base`; vazio desliga o áudio.
+- Números falados viram dígitos (`vinte e cinco reais` → 25; `quarenta e cinco e noventa` → 45,90).
+- Valor ambíguo (`sessenta ou setenta`) gera botões com cada opção.
+- Áudios acima de 2 minutos são recusados.
+
+## Organização
+
+```
+app/
+  bot/        handlers do Telegram
+  panel/      páginas Streamlit
+  services/   regras de negócio (única camada que acessa o banco)
+  parsers/    texto, áudio, comprovantes
+  db/         conexão, migrações, seed
+migrations/   SQL versionado (aplicado em ordem, uma vez)
+seeds/        dados iniciais
+tests/
+```
+
+## Regras que valem para todo o código
+
+- Dinheiro é sempre **centavo inteiro** (`int`). `reais_para_centavos` recusa `float`.
+- `valor_centavos` é sempre positivo; o sinal vem do `tipo` (só `ajuste` aceita negativo).
+- A folga e o ritmo diário consideram só a carteira **salário** e só o que você paga. Gastos no VA e gastos pagos por outra pessoa entram no total do mês, mas não na folga.
+- Saldo informado (`saldo_carteira`) é o ponto de partida da carteira. Lançamentos feitos depois dele contam, inclusive no mesmo dia.
+- Nada de valores, comprovantes ou token nos logs.
