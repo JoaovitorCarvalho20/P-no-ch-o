@@ -14,6 +14,7 @@ import hashlib
 import hmac
 import secrets
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -190,3 +191,79 @@ def sair(conn: sqlite3.Connection, token: str) -> None:
 
 def existe_usuario(conn: sqlite3.Connection) -> bool:
     return conn.execute("SELECT 1 FROM usuarios LIMIT 1").fetchone() is not None
+
+
+# --- recuperação de senha (código enviado ao Telegram do dono) ---
+
+CODIGO_VALIDADE = timedelta(minutes=10)
+INTERVALO_CODIGO = timedelta(seconds=60)
+MAX_TENTATIVAS_CODIGO = 5
+
+
+class CodigoInvalido(Exception):
+    pass
+
+
+class CodigoBloqueado(Exception):
+    """Código expirado ou com tentativas esgotadas: é preciso pedir outro."""
+
+
+def _ler(texto: str) -> datetime:
+    return datetime.strptime(texto, "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
+
+
+def _hash_codigo(usuario: str, codigo: str) -> str:
+    return hashlib.sha256(f"{usuario}:{codigo}".encode()).hexdigest()
+
+
+def pedir_codigo(conn: sqlite3.Connection, nome: str, enviar: Callable[[str], None]) -> None:
+    """Gera o código e chama `enviar(codigo)`. Usuário inexistente: não faz nada, sem revelar."""
+    usuario = nome.strip().lower()
+    row = conn.execute("SELECT id FROM usuarios WHERE nome = ?", (usuario,)).fetchone()
+    if row is None:
+        return
+    agora = _agora()
+    atual = conn.execute(
+        "SELECT criado_em FROM recuperacoes_senha WHERE usuario_id = ?", (row["id"],)
+    ).fetchone()
+    if atual and agora - _ler(atual["criado_em"]) < INTERVALO_CODIGO:
+        return  # evita enxurrada de mensagens
+    codigo = f"{secrets.randbelow(1_000_000):06d}"
+    with conn:
+        conn.execute(
+            "INSERT INTO recuperacoes_senha (usuario_id, codigo_hash, criado_em,"
+            " expira_em, tentativas)"
+            " VALUES (?, ?, ?, ?, 0)"
+            " ON CONFLICT(usuario_id) DO UPDATE SET codigo_hash = excluded.codigo_hash,"
+            " criado_em = excluded.criado_em, expira_em = excluded.expira_em, tentativas = 0",
+            (row["id"], _hash_codigo(usuario, codigo), _iso(agora), _iso(agora + CODIGO_VALIDADE)),
+        )
+    enviar(codigo)
+
+
+def redefinir_senha(conn: sqlite3.Connection, nome: str, codigo: str, nova_senha: str) -> None:
+    if len(nova_senha) < TAMANHO_MINIMO_SENHA:
+        raise ValueError(f"a senha precisa de pelo menos {TAMANHO_MINIMO_SENHA} caracteres")
+    usuario = nome.strip().lower()
+    row = conn.execute(
+        "SELECT u.id, r.codigo_hash, r.expira_em, r.tentativas FROM usuarios u"
+        " JOIN recuperacoes_senha r ON r.usuario_id = u.id WHERE u.nome = ?",
+        (usuario,),
+    ).fetchone()
+    if row is None:
+        raise CodigoInvalido
+    if row["tentativas"] >= MAX_TENTATIVAS_CODIGO or _agora() > _ler(row["expira_em"]):
+        raise CodigoBloqueado
+    if not hmac.compare_digest(row["codigo_hash"], _hash_codigo(usuario, codigo.strip())):
+        with conn:
+            conn.execute(
+                "UPDATE recuperacoes_senha SET tentativas = tentativas + 1 WHERE usuario_id = ?",
+                (row["id"],),
+            )
+        raise CodigoInvalido
+    with conn:
+        conn.execute(
+            "UPDATE usuarios SET senha_hash = ? WHERE id = ?", (gerar_hash(nova_senha), row["id"])
+        )
+        conn.execute("DELETE FROM sessoes WHERE usuario_id = ?", (row["id"],))  # derruba sessões
+        conn.execute("DELETE FROM recuperacoes_senha WHERE usuario_id = ?", (row["id"],))

@@ -124,6 +124,46 @@ def criar_app(
         )
         return {"token": token, "usuario": dados.usuario.strip().lower()}
 
+    class PedidoCodigo(BaseModel):
+        usuario: str = Field(min_length=1, max_length=64)
+
+    @app.post("/api/senha/esqueci")
+    def esqueci_senha(dados: PedidoCodigo, conn: Db):
+        def enviar(codigo: str) -> None:
+            usuario = dados.usuario.strip().lower()
+            notificar(
+                "🔑 Código para redefinir a senha do painel (usuário "
+                + usuario
+                + "): "
+                + codigo
+                + chr(10)
+                + "Vale por 10 minutos. Se não foi você, ignore esta mensagem."
+            )
+
+        autenticacao.pedir_codigo(conn, dados.usuario, enviar)
+        # mesma resposta exista ou não o usuário
+        return {
+            "ok": True,
+            "mensagem": "Se o usuário existir, o código foi enviado ao Telegram do dono.",
+        }
+
+    class Redefinicao(BaseModel):
+        usuario: str = Field(min_length=1, max_length=64)
+        codigo: str = Field(min_length=6, max_length=6)
+        nova_senha: str = Field(min_length=10, max_length=256)
+
+    @app.post("/api/senha/redefinir")
+    def redefinir(dados: Redefinicao, conn: Db):
+        try:
+            autenticacao.redefinir_senha(conn, dados.usuario, dados.codigo, dados.nova_senha)
+        except autenticacao.CodigoBloqueado:
+            raise HTTPException(
+                429, "código expirado ou tentativas esgotadas: peça um novo"
+            ) from None
+        except autenticacao.CodigoInvalido:
+            raise HTTPException(400, "código incorreto") from None
+        return {"ok": True}
+
     @app.post("/api/logout")
     def logout(conn: Db, authorization: Annotated[str | None, Header()] = None):
         token = (authorization or "").removeprefix("Bearer ").strip()

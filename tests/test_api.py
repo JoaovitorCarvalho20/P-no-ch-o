@@ -1,5 +1,6 @@
 """API do painel web: login (hash, bloqueio, expiração), proteção das rotas e dados."""
 
+import re
 from datetime import timedelta
 
 import pytest
@@ -184,3 +185,91 @@ def test_cli_criar_usuario(ambiente, monkeypatch, capsys):
     senhas = iter(["abc", "xyz"])
     assert _usuario("criar", "outra", ler_senha=lambda _: next(senhas)) == 1
     assert "não conferem" in capsys.readouterr().out
+
+
+# --- recuperação de senha ---
+
+NOVA = "nova-senha-longa-789"
+
+
+def codigo_da_mensagem(avisos):
+    pat = r"\b(\d{6})\b"
+    return re.search(pat, avisos[-1]).group(1)
+
+
+def errado(codigo):
+    return "000000" if codigo != "000000" else "111111"
+
+
+def test_esqueci_senha_e_redefinir(ambiente):
+    cliente, _, avisos = ambiente
+    r = cliente.post("/api/senha/esqueci", json={"usuario": "joao"})
+    assert r.status_code == 200
+    codigo = codigo_da_mensagem(avisos)
+    # usuário inexistente: mesma resposta e nenhuma mensagem enviada
+    n = len(avisos)
+    assert cliente.post("/api/senha/esqueci", json={"usuario": "ninguem"}).json() == r.json()
+    assert len(avisos) == n
+    cab = autenticado(cliente)  # sessão aberta antes da troca
+    assert (
+        cliente.post(
+            "/api/senha/redefinir",
+            json={"usuario": "joao", "codigo": errado(codigo), "nova_senha": NOVA},
+        ).status_code
+        == 400
+    )
+    assert (
+        cliente.post(
+            "/api/senha/redefinir", json={"usuario": "joao", "codigo": codigo, "nova_senha": NOVA}
+        ).status_code
+        == 200
+    )
+    assert cliente.get("/api/eu", headers=cab).status_code == 401  # sessões derrubadas
+    assert entrar(cliente, senha=SENHA).status_code == 401
+    assert entrar(cliente, senha=NOVA).status_code == 200
+    # código usado não vale de novo
+    assert (
+        cliente.post(
+            "/api/senha/redefinir",
+            json={"usuario": "joao", "codigo": codigo, "nova_senha": "outra-senha-longa-1"},
+        ).status_code
+        == 400
+    )
+
+
+def test_codigo_tem_intervalo_e_bloqueia_apos_5_erros(ambiente):
+    cliente, _, avisos = ambiente
+    cliente.post("/api/senha/esqueci", json={"usuario": "joao"})
+    codigo = codigo_da_mensagem(avisos)
+    n = len(avisos)
+    cliente.post("/api/senha/esqueci", json={"usuario": "joao"})  # dentro do intervalo de 60 s
+    assert len(avisos) == n
+    for _ in range(5):
+        assert (
+            cliente.post(
+                "/api/senha/redefinir",
+                json={"usuario": "joao", "codigo": errado(codigo), "nova_senha": NOVA},
+            ).status_code
+            == 400
+        )
+    # mesmo com o código certo, depois de 5 erros é preciso pedir outro
+    assert (
+        cliente.post(
+            "/api/senha/redefinir", json={"usuario": "joao", "codigo": codigo, "nova_senha": NOVA}
+        ).status_code
+        == 429
+    )
+
+
+def test_codigo_expira(ambiente):
+    cliente, conn, avisos = ambiente
+    cliente.post("/api/senha/esqueci", json={"usuario": "joao"})
+    codigo = codigo_da_mensagem(avisos)
+    conn.execute("UPDATE recuperacoes_senha SET expira_em = '2000-01-01 00:00:00'")
+    conn.commit()
+    assert (
+        cliente.post(
+            "/api/senha/redefinir", json={"usuario": "joao", "codigo": codigo, "nova_senha": NOVA}
+        ).status_code
+        == 429
+    )
