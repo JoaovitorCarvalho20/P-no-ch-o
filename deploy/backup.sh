@@ -31,16 +31,18 @@ command -v age >/dev/null || { echo "erro: 'age' não instalado" >&2; exit 1; }
 
 umask 077
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+nome="financas-$(date +%Y%m%d-%H%M%S).tar.gz.age"
+trap 'rm -rf "$tmp" "$BACKUP_DIR/$nome.parcial"' EXIT
 
 "$PYTHON" -m app.ops snapshot "$tmp/financas.db" >/dev/null
 partes=(-C "$tmp" financas.db)
 if [[ -d "$COMPROVANTES" ]]; then
-  partes+=(-C "$(dirname "$COMPROVANTES")" "$(basename "$COMPROVANTES")")
+  # caminho absoluto: no tar, cada -C é relativo ao -C anterior
+  pai="$(cd "$(dirname "$COMPROVANTES")" && pwd)"
+  partes+=(-C "$pai" "$(basename "$COMPROVANTES")")
 fi
 
 mkdir -p "$BACKUP_DIR"
-nome="financas-$(date +%Y%m%d-%H%M%S).tar.gz.age"
 tar czf - "${partes[@]}" | age -r "$RECIPIENT" -o "$BACKUP_DIR/$nome.parcial"
 mv "$BACKUP_DIR/$nome.parcial" "$BACKUP_DIR/$nome"
 
