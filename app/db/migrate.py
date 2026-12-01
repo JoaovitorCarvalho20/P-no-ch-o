@@ -21,8 +21,16 @@ def migrar(conn: sqlite3.Connection, pasta: Path = PASTA_MIGRACOES) -> list[str]
         if arquivo.name in aplicadas:
             continue
         sql = arquivo.read_text(encoding="utf-8")
-        with conn:
-            conn.executescript("BEGIN;" + sql)
-            conn.execute("INSERT INTO schema_migrations (nome) VALUES (?)", (arquivo.name,))
+        try:
+            with conn:
+                conn.executescript("BEGIN;" + sql)
+                conn.execute("INSERT INTO schema_migrations (nome) VALUES (?)", (arquivo.name,))
+        except sqlite3.OperationalError:
+            # API e bot podem subir juntos e aplicar a mesma migração: se o outro processo
+            # já terminou, não há nada a fazer; se não, o erro é real.
+            ja = {r[0] for r in conn.execute("SELECT nome FROM schema_migrations")}
+            if arquivo.name in ja:
+                continue
+            raise
         novas.append(arquivo.name)
     return novas
