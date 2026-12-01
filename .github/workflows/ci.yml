@@ -1,0 +1,116 @@
+# CI/CD: cada push roda as checagens; se tudo passar no main, publica o site e atualiza o servidor.
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Um pipeline por branch; um push novo cancela o anterior ainda rodando.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python (lint, testes, dependências)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Dependências de sistema (OCR em português)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-por
+      - name: Instalar dependências
+        run: pip install -r requirements-dev.txt pip-audit
+      - name: Lint (ruff)
+        run: ruff check .
+      - name: Testes (pytest)
+        run: pytest -q
+      - name: Vulnerabilidades conhecidas nas dependências
+        # não bloqueia por enquanto: aparece no log para você decidir o que atualizar
+        continue-on-error: true
+        run: pip-audit -r requirements.txt
+
+  web:
+    name: Painel web (tipos e build)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Checagem de tipos
+        run: npm run typecheck
+      - name: Build estático (o que vai para o Cloudflare Pages)
+        run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: web/out
+          retention-days: 7
+
+  imagem:
+    name: Imagem Docker
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir a imagem (sem publicar)
+        run: docker build -t pe-no-chao:ci .
+
+  deploy-site:
+    name: Publicar site (Cloudflare Pages)
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [python, web, imagem]
+    runs-on: ubuntu-24.04
+    environment: producao
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: out
+      - name: Publicar
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@3.99.0 pages deploy out --project-name pe-no-chao --branch main --commit-dirty=true
+
+  deploy-servidor:
+    name: Atualizar servidor (API e bot)
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [python, web, imagem]
+    runs-on: ubuntu-24.04
+    environment: producao
+    concurrency:
+      group: deploy-servidor
+      cancel-in-progress: false
+    steps:
+      # o servidor só é alcançável pela Tailscale: o runner entra na rede com um cliente efêmero
+      - uses: tailscale/github-action@v2
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+      - uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.DEPLOY_SSH_KEY }}
+      - name: Chave do servidor (conferida, sem aceitar desconhecidos)
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+      - name: Rodar o deploy no servidor
+        # a chave de deploy só executa o script de atualização (ver deploy/README.md)
+        run: ssh churimenos@100.112.40.81
