@@ -116,6 +116,7 @@ class Sessao:
     usuario_id: int
     usuario: str
     expira_em: datetime
+    papel: str = "dono"  # 'dono' (banco principal) ou 'beta' (banco próprio)
 
 
 def entrar(conn: sqlite3.Connection, nome: str, senha: str, ip: str | None = None) -> str:
@@ -124,7 +125,9 @@ def entrar(conn: sqlite3.Connection, nome: str, senha: str, ip: str | None = Non
     usuario = nome.strip().lower()
     if _erros_recentes(conn, usuario, ip, agora) >= MAX_ERROS:
         raise Bloqueado
-    row = conn.execute("SELECT id, senha_hash FROM usuarios WHERE nome = ?", (usuario,)).fetchone()
+    row = conn.execute(
+        "SELECT id, senha_hash FROM usuarios WHERE nome = ? AND ativo = 1", (usuario,)
+    ).fetchone()
     ok = conferir_hash(senha, row["senha_hash"] if row else _HASH_FALSO) and row is not None
     with conn:
         conn.execute(
@@ -164,8 +167,8 @@ def validar(conn: sqlite3.Connection, token: str | None) -> Sessao | None:
         return None
     agora = _agora()
     row = conn.execute(
-        "SELECT s.token_hash, s.ultimo_uso, s.expira_em, u.id, u.nome FROM sessoes s"
-        " JOIN usuarios u ON u.id = s.usuario_id WHERE s.token_hash = ?",
+        "SELECT s.token_hash, s.ultimo_uso, s.expira_em, u.id, u.nome, u.papel FROM sessoes s"
+        " JOIN usuarios u ON u.id = s.usuario_id WHERE s.token_hash = ? AND u.ativo = 1",
         (_hash_token(token),),
     ).fetchone()
     if row is None:
@@ -181,7 +184,7 @@ def validar(conn: sqlite3.Connection, token: str | None) -> Sessao | None:
             "UPDATE sessoes SET ultimo_uso = ? WHERE token_hash = ?",
             (_iso(agora), row["token_hash"]),
         )
-    return Sessao(row["id"], row["nome"], expira)
+    return Sessao(row["id"], row["nome"], expira, row["papel"])
 
 
 def sair(conn: sqlite3.Connection, token: str) -> None:
@@ -219,7 +222,9 @@ def _hash_codigo(usuario: str, codigo: str) -> str:
 def pedir_codigo(conn: sqlite3.Connection, nome: str, enviar: Callable[[str], None]) -> None:
     """Gera o código e chama `enviar(codigo)`. Usuário inexistente: não faz nada, sem revelar."""
     usuario = nome.strip().lower()
-    row = conn.execute("SELECT id FROM usuarios WHERE nome = ?", (usuario,)).fetchone()
+    row = conn.execute(
+        "SELECT id FROM usuarios WHERE nome = ? AND ativo = 1", (usuario,)
+    ).fetchone()
     if row is None:
         return
     agora = _agora()

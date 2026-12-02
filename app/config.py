@@ -29,6 +29,7 @@ class Settings:
     def owner_chat_id(self) -> int | None:
         return self.owner_chat_ids[0] if self.owner_chat_ids else None
     db_path: Path
+    contas_dir: Path  # um banco SQLite por testador (beta), ao lado do banco do dono
     comprovantes_dir: Path
     log_dir: Path
     tz_name: str
@@ -51,6 +52,7 @@ def load_settings() -> Settings:
         telegram_token=os.getenv("TELEGRAM_TOKEN", "").strip(),
         owner_chat_ids=tuple(int(x) for x in owner.replace(" ", "").split(",") if x),
         db_path=_caminho(os.getenv("DB_PATH", "data/financas.db")),
+        contas_dir=_caminho(os.getenv("CONTAS_DIR", "data/contas")),
         comprovantes_dir=_caminho(os.getenv("COMPROVANTES_DIR", "data/comprovantes")),
         log_dir=_caminho(os.getenv("LOG_DIR", "logs")),
         tz_name=os.getenv("TZ_NAME", "America/Sao_Paulo"),

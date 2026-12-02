@@ -35,6 +35,7 @@ from app.services import (
     lancamentos,
     relatorios,
 )
+from app.services import contas as contas_svc
 from app.services.dinheiro import reais_para_centavos
 from app.services.periodo import mes_de, nome_mes, primeiro_dia, ultimo_dia
 from app.services.resumo import resumo_mes
@@ -55,14 +56,15 @@ def criar_app(
     migrar(conn0)
     conn0.close()
 
-    def notificar(texto: str) -> None:
+    def notificar(texto: str, chat_id: int | None) -> None:
+        """Manda a mensagem ao Telegram de quem é dono do login (cada pessoa recebe os seus)."""
         if avisar is not None:
-            avisar(texto)
+            avisar(texto, chat_id)
             return
-        if not (settings.telegram_token and settings.owner_chat_id):
+        if not (settings.telegram_token and chat_id):
             return
         try:  # aviso de login no Telegram; falha aqui não impede o login
-            dados = urllib.parse.urlencode({"chat_id": settings.owner_chat_id, "text": texto})
+            dados = urllib.parse.urlencode({"chat_id": chat_id, "text": texto})
             urllib.request.urlopen(  # noqa: S310 (URL fixa da API do Telegram)
                 f"https://api.telegram.org/bot{settings.telegram_token}/sendMessage",
                 data=dados.encode(),
@@ -73,16 +75,16 @@ def criar_app(
 
     # --- dependências ----------------------------------------------------------------
 
-    def db() -> Iterator[sqlite3.Connection]:
-        # uma conexão por requisição, usada em sequência (o FastAPI pode trocar de thread
-        # entre abrir, usar e fechar a dependência)
+    def banco_principal() -> Iterator[sqlite3.Connection]:
+        # cadastro: usuários, sessões, convites. Uma conexão por requisição, usada em
+        # sequência (o FastAPI pode trocar de thread entre abrir, usar e fechar)
         conn = conectar(settings.db_path, entre_threads=True)
         try:
             yield conn
         finally:
             conn.close()
 
-    Db = Annotated[sqlite3.Connection, Depends(db)]
+    Master = Annotated[sqlite3.Connection, Depends(banco_principal)]
 
     def ip_de(request: Request) -> str | None:
         # Navegador -> função do Pages (repassa o IP real em X-Painel-Client-IP) -> túnel.
@@ -94,7 +96,7 @@ def criar_app(
         )
 
     def sessao(
-        conn: Db, authorization: Annotated[str | None, Header()] = None
+        conn: Master, authorization: Annotated[str | None, Header()] = None
     ) -> autenticacao.Sessao:
         token = (authorization or "").removeprefix("Bearer ").strip()
         s = autenticacao.validar(conn, token)
@@ -104,6 +106,21 @@ def criar_app(
 
     Logado = Annotated[autenticacao.Sessao, Depends(sessao)]
 
+    def conta_da(s: autenticacao.Sessao, master: sqlite3.Connection) -> contas_svc.Conta:
+        if s.papel == contas_svc.DONO:
+            return contas_svc.conta_do_dono(settings)
+        return contas_svc.conta_do_usuario(master, settings, s.usuario_id)
+
+    def db(s: Logado, master: Master) -> Iterator[sqlite3.Connection]:
+        # os dados financeiros ficam no banco de quem fez login: não há como alcançar o de outro
+        conn = contas_svc.abrir(conta_da(s, master), entre_threads=True)
+        try:
+            yield conn
+        finally:
+            conn.close()
+
+    Db = Annotated[sqlite3.Connection, Depends(db)]
+
     # --- login -----------------------------------------------------------------------
 
     class Credenciais(BaseModel):
@@ -111,7 +128,7 @@ def criar_app(
         senha: str = Field(min_length=1, max_length=256)
 
     @app.post("/api/login")
-    def login(dados: Credenciais, request: Request, conn: Db):
+    def login(dados: Credenciais, request: Request, conn: Master):
         ip = ip_de(request)
         try:
             token = autenticacao.entrar(conn, dados.usuario, dados.senha, ip)
@@ -120,7 +137,8 @@ def criar_app(
         except autenticacao.CredenciaisInvalidas:
             raise HTTPException(401, "usuário ou senha incorretos") from None
         notificar(
-            f"🔐 Login no painel Pé no Chão (usuário {dados.usuario.strip().lower()}, IP {ip})"
+            f"🔐 Login no painel Pé no Chão (usuário {dados.usuario.strip().lower()}, IP {ip})",
+            contas_svc.chat_do_usuario(conn, settings, dados.usuario),
         )
         return {"token": token, "usuario": dados.usuario.strip().lower()}
 
@@ -128,7 +146,7 @@ def criar_app(
         usuario: str = Field(min_length=1, max_length=64)
 
     @app.post("/api/senha/esqueci")
-    def esqueci_senha(dados: PedidoCodigo, conn: Db):
+    def esqueci_senha(dados: PedidoCodigo, conn: Master):
         def enviar(codigo: str) -> None:
             usuario = dados.usuario.strip().lower()
             notificar(
@@ -137,14 +155,15 @@ def criar_app(
                 + "): "
                 + codigo
                 + chr(10)
-                + "Vale por 10 minutos. Se não foi você, ignore esta mensagem."
+                + "Vale por 10 minutos. Se não foi você, ignore esta mensagem.",
+                contas_svc.chat_do_usuario(conn, settings, usuario),
             )
 
         autenticacao.pedir_codigo(conn, dados.usuario, enviar)
         # mesma resposta exista ou não o usuário
         return {
             "ok": True,
-            "mensagem": "Se o usuário existir, o código foi enviado ao Telegram do dono.",
+            "mensagem": "Se o usuário existir, o código foi enviado ao Telegram dele.",
         }
 
     class Redefinicao(BaseModel):
@@ -153,7 +172,7 @@ def criar_app(
         nova_senha: str = Field(min_length=10, max_length=256)
 
     @app.post("/api/senha/redefinir")
-    def redefinir(dados: Redefinicao, conn: Db):
+    def redefinir(dados: Redefinicao, conn: Master):
         try:
             autenticacao.redefinir_senha(conn, dados.usuario, dados.codigo, dados.nova_senha)
         except autenticacao.CodigoBloqueado:
@@ -165,7 +184,7 @@ def criar_app(
         return {"ok": True}
 
     @app.post("/api/logout")
-    def logout(conn: Db, authorization: Annotated[str | None, Header()] = None):
+    def logout(conn: Master, authorization: Annotated[str | None, Header()] = None):
         token = (authorization or "").removeprefix("Bearer ").strip()
         if token:
             autenticacao.sair(conn, token)
@@ -437,11 +456,11 @@ def criar_app(
         return {"ok": True}
 
     @app.get("/api/comprovantes/{lancamento_id}")
-    def comprovante(lancamento_id: int, _: Logado, conn: Db):
+    def comprovante(lancamento_id: int, s: Logado, conn: Db, master: Master):
         row = lancamentos.obter(conn, lancamento_id)
         if row is None or not row["comprovante_path"]:
             raise HTTPException(404, "sem comprovante")
-        raiz = settings.comprovantes_dir.resolve()
+        raiz = conta_da(s, master).comprovantes_dir.resolve()
         arquivo = (raiz / row["comprovante_path"]).resolve()
         if not arquivo.is_file() or not arquivo.is_relative_to(raiz):
             raise HTTPException(404, "arquivo não encontrado")

@@ -188,7 +188,7 @@ export default function LoginPage() {
               Telegram.
             </p>
           </div>
-          <p className="relative text-xs text-primary-foreground/60">Acesso restrito ao dono.</p>
+          <p className="relative text-xs text-primary-foreground/60">Acesso restrito a quem recebeu convite.</p>
         </div>
 
         <div className="relative flex items-center justify-center p-6 pb-14 sm:p-10 sm:pb-14">

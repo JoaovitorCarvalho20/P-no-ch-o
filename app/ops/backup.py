@@ -33,6 +33,15 @@ def snapshot(origem: Path, destino: Path) -> None:
         dst.close()
 
 
+def snapshot_contas(pasta_contas: Path, destino: Path) -> int:
+    """Copia consistente do banco de cada testador para `destino/<id>.db`. Retorna quantos."""
+    n = 0
+    for banco in sorted(pasta_contas.glob("*.db")):
+        snapshot(banco, destino / banco.name)
+        n += 1
+    return n
+
+
 def totais(caminho: Path) -> dict[str, int]:
     """Números que precisam bater entre o banco original e um backup restaurado.
     Abre só para leitura: conferir um backup não pode alterá-lo."""

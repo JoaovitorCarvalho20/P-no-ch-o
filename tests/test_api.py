@@ -27,7 +27,9 @@ def ambiente(tmp_path, monkeypatch):
     monkeypatch.setenv("DB_PATH", str(caminho))
     monkeypatch.setenv("COMPROVANTES_DIR", str(tmp_path / "comprovantes"))
     avisos: list[str] = []
-    app = criar_app(load_settings(), hoje=lambda: HOJE, avisar=avisos.append)
+    app = criar_app(
+        load_settings(), hoje=lambda: HOJE, avisar=lambda texto, chat=None: avisos.append(texto)
+    )
     yield TestClient(app), conn, avisos
     conn.close()
 

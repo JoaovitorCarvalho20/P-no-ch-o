@@ -1,0 +1,23 @@
+{
+  "_nota": "Carga inicial de quem entra por convite: só a estrutura, sem nenhum dado pessoal do dono.",
+  "carteiras": [
+    { "nome": "salario", "tipo": "renda" },
+    { "nome": "va_swile", "tipo": "beneficio" },
+    { "nome": "caixinha", "tipo": "investimento" }
+  ],
+  "configuracoes": {
+    "salario_liquido": "",
+    "va_recarga_mensal": "",
+    "va_dia_recarga": "",
+    "va_alerta_saldo": "",
+    "variavel_previsto_padrao": "",
+    "limite_variavel": "",
+    "salario_dia_virada": "25"
+  },
+  "fixos": [],
+  "metas": [],
+  "saldos": [],
+  "ativos": [
+    { "carteira": "caixinha", "nome": "Caixinha", "tipo": "cdi", "percentual_cdi": "100" }
+  ]
+}

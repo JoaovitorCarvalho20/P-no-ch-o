@@ -38,7 +38,11 @@ AJUDA = (
     "/investi <i>ativo valor [qtd]</i> · aplicação (caixinha, tesouro selic 2029, btc…)\n"
     "/resgatei <i>ativo valor [qtd]</i> · resgate\n"
     "/saldo_real <i>ativo valor</i> · corrige o saldo pelo extrato\n"
-    "/desfazer · desfaz o último lançamento"
+    "/desfazer · desfaz o último lançamento\n"
+    "/salario <i>valor</i> · informa o salário líquido\n"
+    "/painel · como entrar no painel no navegador\n"
+    "/feedback <i>texto</i> · sugestão ou problema\n"
+    "/apagar_conta · apaga sua conta e seus dados"
 )
 
 

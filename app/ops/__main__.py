@@ -1,6 +1,7 @@
 """Comandos de operação.
 
 python -m app.ops snapshot DESTINO        cópia consistente do banco configurado
+python -m app.ops snapshot-contas DESTINO copia o banco de cada testador (pasta)
 python -m app.ops totais [--db CAMINHO]   totais em JSON (padrão: banco configurado)
 python -m app.ops comparar A.db B.db      sai com erro se os totais diferirem
 """
@@ -13,7 +14,7 @@ import sys
 from pathlib import Path
 
 from app.config import load_settings
-from app.ops.backup import snapshot, totais
+from app.ops.backup import snapshot, snapshot_contas, totais
 
 
 def _usuario(acao: str, nome: str, ler_senha=None) -> int:
@@ -54,6 +55,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="comando", required=True)
     p_snap = sub.add_parser("snapshot")
     p_snap.add_argument("destino", type=Path)
+    p_snc = sub.add_parser("snapshot-contas", help="copia o banco de cada testador")
+    p_snc.add_argument("destino", type=Path)
     p_tot = sub.add_parser("totais")
     p_tot.add_argument("--db", type=Path)
     p_cmp = sub.add_parser("comparar")
@@ -69,6 +72,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.comando == "snapshot":
         snapshot(load_settings().db_path, args.destino)
         print(f"snapshot ok: {args.destino}")
+    elif args.comando == "snapshot-contas":
+        n = snapshot_contas(load_settings().contas_dir, args.destino)
+        print(f"snapshot de {n} conta(s) ok: {args.destino}")
     elif args.comando == "totais":
         print(json.dumps(totais(args.db or load_settings().db_path), indent=2))
     else:

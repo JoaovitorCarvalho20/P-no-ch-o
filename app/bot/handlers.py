@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import secrets
 import sqlite3
 import tempfile
@@ -40,7 +41,9 @@ from app.services import (
     investimentos,
     lancamentos,
 )
+from app.services import contas as contas_svc
 from app.services.carteiras import VA
+from app.services.dinheiro import reais_para_centavos
 from app.services.lancamentos import carteira_padrao
 from app.services.periodo import mes_de
 from app.services.resumo import resumo_mes
@@ -56,8 +59,21 @@ MAX_COMPROVANTE_BYTES = 20 * 1024 * 1024  # limite de download da API de bots
 # --- acesso ao contexto -------------------------------------------------------------
 
 
+def _conta(context: ContextTypes.DEFAULT_TYPE) -> contas_svc.Conta | None:
+    """Conta do testador que está falando; None é o dono (banco principal)."""
+    return context.chat_data.get("_conta") if context.chat_data is not None else None
+
+
 def _conn(context: ContextTypes.DEFAULT_TYPE) -> sqlite3.Connection:
+    conta = _conta(context)
+    if conta is not None:
+        return context.chat_data["_conn"]
     return context.bot_data["conn"]
+
+
+def _raiz_comprovantes(context: ContextTypes.DEFAULT_TYPE) -> Path | None:
+    conta = _conta(context)
+    return conta.comprovantes_dir if conta is not None else context.bot_data.get("comprovantes_dir")
 
 
 def _hoje(context: ContextTypes.DEFAULT_TYPE) -> date:
@@ -78,20 +94,69 @@ async def _responder(update: Update, texto: str, teclado=None) -> None:
 # --- porteiro -----------------------------------------------------------------------
 
 
-def porteiro(donos: int | Iterable[int]):
-    """Roda antes de tudo (grupo -1). Qualquer chat que não seja de um dono: silêncio."""
+BOAS_VINDAS = (
+    "👋 Bem-vindo(a) ao <b>Pé no Chão</b>, <b>{nome}</b>! Você está numa versão de teste: "
+    "seus dados ficam só na sua conta e você pode apagá-los quando quiser (/apagar_conta).\n\n"
+    "<b>Para começar</b>\n"
+    "1. /salario <i>valor</i> · informe seu salário líquido\n"
+    "2. /saldo_real <i>carteira valor</i> · informe quanto tem hoje "
+    "(ex.: <i>/saldo_real caixinha 500</i>)\n"
+    "3. Mande um gasto, como <i>gastei 45,90 no mercado</i>\n\n"
+    "Quer o painel no navegador? Mande /painel.\n"
+    "Qualquer dúvida ou ideia: /feedback <i>texto</i>. Isso me ajuda muito. 🙏\n\n"
+) + textos.AJUDA
+
+
+def porteiro(donos: int | Iterable[int], contas: contas_svc.Gerenciador | None = None):
+    """Roda antes de tudo (grupo -1). Dono: banco principal. Testador cadastrado: o banco dele.
+    Qualquer outro chat: silêncio, salvo quem chega com um convite válido (`/start CODIGO`)."""
     permitidos = {donos} if isinstance(donos, int) else set(donos)
 
     async def _porteiro(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         chat = update.effective_chat
-        if chat is None or chat.id not in permitidos:
-            # registra só o chat_id (nunca o conteúdo): mostra tentativas de estranhos e
-            # permite descobrir o chat_id de uma conta nova do dono
-            if chat is not None:
-                log.info("mensagem ignorada de chat_id %s (não é o dono)", chat.id)
+        if chat is None:
             raise ApplicationHandlerStop
+        if chat.id in permitidos:
+            if contas is not None:  # o dono usa o banco principal, nunca o de um testador
+                context.chat_data.pop("_conta", None)
+                context.chat_data.pop("_conn", None)
+            return
+        if contas is not None:
+            conta = contas.por_chat(chat.id)
+            if conta is not None:
+                context.chat_data["_conta"] = conta
+                context.chat_data["_conn"] = contas.conexao(conta)
+                return
+            await _tentar_convite(update, context, contas)
+        # registra só o chat_id (nunca o conteúdo): mostra tentativas de estranhos e
+        # permite descobrir o chat_id de uma conta nova do dono
+        log.info("mensagem ignorada de chat_id %s (sem acesso)", chat.id)
+        raise ApplicationHandlerStop
 
     return _porteiro
+
+
+async def _tentar_convite(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, contas: contas_svc.Gerenciador
+) -> None:
+    msg = update.effective_message
+    achou = re.match(r"^/start(?:@\w+)?\s+(\S+)\s*$", (getattr(msg, "text", None) or ""))
+    if not achou:
+        return
+    usuario = getattr(update, "effective_user", None)
+    try:
+        conta = contas_svc.resgatar_convite(
+            contas.master, contas.settings, achou.group(1), update.effective_chat.id,
+            getattr(usuario, "first_name", None), context.bot_data["hoje"](),
+        )
+    except contas_svc.ConviteInvalido:
+        await msg.reply_text("Esse convite não é válido (já foi usado ou expirou).")
+        return
+    await msg.reply_text(BOAS_VINDAS.format(nome=escape(conta.nome)), parse_mode=ParseMode.HTML)
+    dono = context.bot_data.get("owner")
+    if dono:
+        await context.bot.send_message(dono, f"🆕 {conta.nome} entrou no beta.")
+    log.info("conta criada: usuário %s", conta.usuario_id)
 
 
 # --- teclados -----------------------------------------------------------------------
@@ -387,7 +452,7 @@ async def texto_livre(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 async def comprovante(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Foto do cupom, imagem enviada como arquivo ou PDF da nota."""
     msg = update.effective_message
-    raiz: Path = context.bot_data["comprovantes_dir"]
+    raiz: Path = _raiz_comprovantes(context)
     if msg.photo:
         midia, extensao = msg.photo[-1], ".jpg"  # a maior resolução disponível
     else:
@@ -555,7 +620,7 @@ async def botao_lancamento(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         acao = "r"  # comprovante sem valor: pede o valor em vez de salvar
     if acao == "s":
         pendentes.pop(pid)
-        texto = _salvar(_conn(context), r, hoje, context.bot_data.get("comprovantes_dir"))
+        texto = _salvar(_conn(context), r, hoje, _raiz_comprovantes(context))
         await query.edit_message_text(texto, parse_mode=ParseMode.HTML)
     elif acao == "c":
         pendentes.pop(pid)
@@ -622,17 +687,33 @@ async def botao_reembolso(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 # --- investimentos (Fase 8) ------------------------------------------------------------
 
 
-def _atualizar_com_conexao_propria(db_path: Path, hoje: date, so_cripto: bool = False) -> dict:
-    """Roda numa thread: o SQLite não deixa compartilhar a conexão do bot entre threads."""
+def _atualizar_com_conexao_propria(
+    db_paths: list[Path], hoje: date, so_cripto: bool = False
+) -> dict:
+    """Roda numa thread: o SQLite não deixa compartilhar a conexão do bot entre threads.
+    Índices e cotações são públicos, mas cada banco guarda a própria cópia; o resultado
+    devolvido é o do primeiro (o do dono)."""
     from app.db import conectar
 
-    conn = conectar(db_path)
-    try:
-        if so_cripto:
-            return {"cripto": atualizacao.atualizar_cripto(conn, hoje)}
-        return atualizacao.atualizar(conn, hoje)
-    finally:
-        conn.close()
+    resultado: dict = {}
+    for i, db_path in enumerate(db_paths):
+        conn = conectar(db_path)
+        try:
+            r = (
+                {"cripto": atualizacao.atualizar_cripto(conn, hoje)}
+                if so_cripto
+                else atualizacao.atualizar(conn, hoje)
+            )
+        except Exception as e:  # um banco com problema não pode impedir os outros
+            if i == 0:
+                raise
+            log.warning("falha ao atualizar cotações de uma conta: %s", type(e).__name__)
+            continue
+        finally:
+            conn.close()
+        if i == 0:
+            resultado = r
+    return resultado
 
 
 async def atualizar_cotacoes(context: ContextTypes.DEFAULT_TYPE, so_cripto: bool = False) -> dict:
@@ -640,9 +721,11 @@ async def atualizar_cotacoes(context: ContextTypes.DEFAULT_TYPE, so_cripto: bool
     db_path = context.bot_data.get("db_path")
     if db_path is None:
         return {}
+    contas = context.bot_data.get("contas")
+    bancos = contas.bancos_para_cotacao() if contas is not None else [db_path]
     try:
         return await asyncio.to_thread(
-            _atualizar_com_conexao_propria, db_path, _hoje(context), so_cripto
+            _atualizar_com_conexao_propria, bancos, _hoje(context), so_cripto
         )
     except Exception as e:
         log.warning("falha na atualização de cotações: %s", type(e).__name__)
@@ -761,3 +844,133 @@ async def erro(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.effective_message.reply_text(
             "Algo deu errado. Confira com /hoje antes de repetir."
         )
+
+
+# --- contas do beta -----------------------------------------------------------------------
+
+
+def _eh_dono(context: ContextTypes.DEFAULT_TYPE) -> bool:
+    return _conta(context) is None
+
+
+def _gerenciador(context: ContextTypes.DEFAULT_TYPE) -> contas_svc.Gerenciador | None:
+    return context.bot_data.get("contas")
+
+
+async def salario_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    conn = _conn(context)
+    try:
+        valor = reais_para_centavos(" ".join(context.args or []))
+        if valor <= 0:
+            raise ValueError
+    except (ValueError, TypeError, ArithmeticError):
+        await _responder(update, "Use: /salario <i>valor</i>. Ex.: /salario 2400")
+        return
+    configuracoes.definir(conn, "salario_liquido", f"{valor // 100}.{valor % 100:02d}")
+    await _responder(update, f"✅ Salário líquido: {textos.brl(valor)}")
+
+
+async def painel_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    conta = _conta(context)
+    if conta is None:
+        await _responder(update, "Você já tem o painel: use o seu usuário e senha de sempre.")
+        return
+    await _responder(
+        update,
+        "🖥️ <b>Painel no navegador</b>\n"
+        f"Seu usuário é <code>{escape(conta.nome)}</code>.\n"
+        "Na tela de login, toque em <b>Esqueceu a senha?</b>, digite esse usuário e eu envio "
+        "aqui o código para você escolher a sua senha.",
+    )
+
+
+async def feedback_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    texto = " ".join(context.args or []).strip()
+    if not texto:
+        await _responder(
+            update,
+            "Conte o que achou, o que travou ou o que faltou: /feedback <i>seu texto</i>",
+        )
+        return
+    gerenciador, conta = _gerenciador(context), _conta(context)
+    if gerenciador is None:
+        await _responder(update, "Anotado! Obrigado. 🙏")
+        return
+    nome = conta.nome if conta else "dono"
+    contas_svc.registrar_feedback(
+        gerenciador.master, conta.usuario_id if conta else None, nome, texto
+    )
+    dono = context.bot_data.get("owner")
+    if dono and conta is not None:
+        await context.bot.send_message(dono, f"💬 Feedback de {nome}:\n{texto[:1500]}")
+    await _responder(update, "Anotado! Obrigado, isso ajuda muito. 🙏")
+
+
+async def apagar_conta_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    conta, gerenciador = _conta(context), _gerenciador(context)
+    if conta is None or gerenciador is None:
+        await _responder(update, "Este comando é só para contas de teste.")
+        return
+    if [a.lower() for a in (context.args or [])] != ["confirmar"]:
+        await _responder(
+            update,
+            "⚠️ Isso apaga <b>todos</b> os seus lançamentos, fixos, comprovantes e o login do "
+            "painel, sem volta.\nPara confirmar: /apagar_conta confirmar",
+        )
+        return
+    gerenciador.esquecer(conta)
+    context.chat_data.pop("_conta", None)
+    context.chat_data.pop("_conn", None)
+    contas_svc.apagar_conta(gerenciador.master, gerenciador.settings, conta.usuario_id)
+    await _responder(update, "Pronto, sua conta e seus dados foram apagados. Obrigado por testar!")
+
+
+async def convidar_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    gerenciador = _gerenciador(context)
+    if not _eh_dono(context) or gerenciador is None:
+        return
+    codigo = contas_svc.criar_convite(gerenciador.master, " ".join(context.args or []))
+    usuario_bot = (await context.bot.get_me()).username
+    await _responder(
+        update,
+        "🎟️ Convite criado (uso único, vale 7 dias). Mande este link para a pessoa:\n"
+        f"https://t.me/{usuario_bot}?start={codigo}",
+    )
+
+
+async def testadores_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    gerenciador = _gerenciador(context)
+    if not _eh_dono(context) or gerenciador is None:
+        return
+    linhas = [
+        f"• {escape(r['nome'])}{'' if r['ativo'] else ' (revogado)'} · desde {r['criado_em'][:10]}"
+        for r in contas_svc.listar_testadores(gerenciador.master)
+    ]
+    await _responder(
+        update,
+        "<b>Testadores</b>\n" + ("\n".join(linhas) or "Ninguém ainda. Use /convidar.")
+        + "\n\nRevogar: /revogar <i>nome</i> · devolver: /liberar <i>nome</i>",
+    )
+
+
+async def _alterar_acesso(update: Update, context: ContextTypes.DEFAULT_TYPE, ativo: bool) -> None:
+    gerenciador = _gerenciador(context)
+    if not _eh_dono(context) or gerenciador is None:
+        return
+    nome = " ".join(context.args or []).strip()
+    if not nome or not contas_svc.definir_ativo(gerenciador.master, nome, ativo):
+        await _responder(update, "Não achei esse testador. Veja a lista em /testadores.")
+        return
+    await _responder(
+        update,
+        f"{'✅ Acesso devolvido' if ativo else '🚫 Acesso revogado'}: {escape(nome)}"
+        + ("" if ativo else " (os dados dele continuam guardados)."),
+    )
+
+
+async def revogar_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await _alterar_acesso(update, context, False)
+
+
+async def liberar_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await _alterar_acesso(update, context, True)

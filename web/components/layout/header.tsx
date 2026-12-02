@@ -68,7 +68,7 @@ function MenuUsuario() {
           <span className="block text-xs font-semibold leading-none">{usuario}</span>
           <span className="mt-0.5 flex items-center gap-1 text-2xs text-muted-foreground">
             <ShieldCheck className="h-3 w-3 text-success" />
-            dono
+            sua conta
           </span>
         </span>
         <ChevronDown className={cn("hidden h-3.5 w-3.5 text-muted-foreground transition-transform sm:block", aberto && "rotate-180")} />

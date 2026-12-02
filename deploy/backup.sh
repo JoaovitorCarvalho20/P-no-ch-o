@@ -36,6 +36,9 @@ trap 'rm -rf "$tmp" "$BACKUP_DIR/$nome.parcial"' EXIT
 
 "$PYTHON" -m app.ops snapshot "$tmp/financas.db" >/dev/null
 partes=(-C "$tmp" financas.db)
+# bancos dos testadores (beta): um arquivo por pessoa, em contas/
+"$PYTHON" -m app.ops snapshot-contas "$tmp/contas" >/dev/null
+[[ -d "$tmp/contas" ]] && partes+=(-C "$tmp" contas)
 if [[ -d "$COMPROVANTES" ]]; then
   # caminho absoluto: no tar, cada -C é relativo ao -C anterior
   pai="$(cd "$(dirname "$COMPROVANTES")" && pwd)"

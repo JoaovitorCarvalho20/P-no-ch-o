@@ -5,6 +5,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões s
 ## [Não lançado]
 
 ### Adicionado
+- Multiusuário para o beta: convite de uso único (`/convidar`), banco SQLite próprio por pessoa, login do painel e avisos no Telegram de cada um, `/feedback`, `/apagar_conta`, `/testadores`, `/revogar`, `/liberar` e backup dos bancos dos testadores.
 - Pipeline de CI/CD no GitHub Actions: testes, lint, build do painel e da imagem, publicação automática do site e atualização do servidor a cada push no `main`.
 - Atualização automática de dependências (Dependabot) e checagens locais antes do commit (pre-commit).
 - Recuperação de senha do painel pelo Telegram.

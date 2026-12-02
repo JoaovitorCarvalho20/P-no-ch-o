@@ -26,6 +26,25 @@ pip install -r requirements-dev.txt
 cp .env.example .env   # e preencha TELEGRAM_TOKEN e OWNER_CHAT_ID
 ```
 
+## Beta com convidados (multiusuário)
+
+Cada pessoa tem **o próprio banco SQLite** (`data/contas/<id>.db`) e os próprios comprovantes
+(`data/comprovantes/u<id>/`); o seu banco (`DB_PATH`) continua igual. Como cada serviço só
+enxerga a conexão que recebe, um convidado não tem como ler o dado de outro nem o seu.
+
+Fluxo:
+
+1. Você manda `/convidar nome` no bot e recebe um link `t.me/<bot>?start=CODIGO` (uso único, 7 dias).
+2. A pessoa abre o link: a conta nasce na hora, com a estrutura vazia (sem nada seu), e ela recebe as boas-vindas.
+3. Ela informa `/salario` e `/saldo_real`, e já pode lançar gastos, fixos pelo painel, etc.
+4. Para o painel web: `/painel` mostra o usuário dela; na tela de login ela usa **Esqueceu a senha?** e o código chega no Telegram **dela** (não no seu).
+
+Comandos do dono: `/convidar [nota]`, `/testadores`, `/revogar nome` (bloqueia sem apagar), `/liberar nome`.
+Comandos do convidado: `/feedback texto` (grava e te avisa), `/apagar_conta confirmar` (apaga tudo dele).
+
+Os avisos diários, o painel e as cotações rodam para todas as contas. O backup cifrado inclui
+`contas/`. O painel Streamlit legado (`python -m app.panel`) segue só com o banco do dono.
+
 ## Comandos
 
 ```bash

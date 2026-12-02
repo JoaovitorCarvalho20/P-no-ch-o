@@ -87,20 +87,38 @@ def avisos_do_dia(conn: sqlite3.Connection, hoje: date) -> list[Aviso]:
     return avisos
 
 
-async def enviar_avisos(context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Job diário. Guarda o dia do último envio para não repetir se o bot reiniciar."""
-    conn: sqlite3.Connection = context.bot_data["conn"]
-    hoje: date = context.bot_data["hoje"]()
+async def _enviar_da_conta(
+    context: ContextTypes.DEFAULT_TYPE, conn: sqlite3.Connection, chat_id: int, hoje: date,
+    comprovantes_dir=None,
+) -> None:
+    """Avisos de uma conta. Guarda o dia do último envio (no banco dela) para não repetir
+    se o bot reiniciar."""
     if configuracoes.obter(conn, CHAVE_ULTIMO_AVISO) == hoje.isoformat():
         return
     for aviso in avisos_do_dia(conn, hoje):
         await context.bot.send_message(
-            context.bot_data["owner"], aviso.texto, parse_mode=ParseMode.HTML,
-            reply_markup=aviso.teclado,
+            chat_id, aviso.texto, parse_mode=ParseMode.HTML, reply_markup=aviso.teclado,
         )
     configuracoes.definir(conn, CHAVE_ULTIMO_AVISO, hoje.isoformat())
-    if context.bot_data.get("comprovantes_dir"):
-        comprovantes.limpar_pendentes(context.bot_data["comprovantes_dir"])
+    if comprovantes_dir:
+        comprovantes.limpar_pendentes(comprovantes_dir)
+
+
+async def enviar_avisos(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Job diário: o dono e cada testador recebem os avisos da própria conta."""
+    hoje: date = context.bot_data["hoje"]()
+    await _enviar_da_conta(
+        context, context.bot_data["conn"], context.bot_data["owner"], hoje,
+        context.bot_data.get("comprovantes_dir"),
+    )
+    contas = context.bot_data.get("contas")
+    for conta in contas.ativas() if contas is not None else []:
+        try:  # um testador com chat bloqueado não pode impedir os outros
+            await _enviar_da_conta(
+                context, contas.conexao(conta), conta.chat_id, hoje, conta.comprovantes_dir
+            )
+        except Exception as e:
+            log.warning("falha nos avisos de uma conta: %s", type(e).__name__)
     log.info("avisos do dia enviados")
 
 

@@ -16,6 +16,7 @@ from app.db.seed import aplicar_seed
 from app.logging_setup import configurar_logs
 from app.parsers.audio import WhisperLocal
 from app.services import comprovantes
+from app.services import contas as contas_svc
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +43,12 @@ def main(argv: list[str] | None = None) -> int:
     if aplicar_seed(conn, settings.hoje()):
         log.info("seed inicial aplicado")
 
+    for banco in contas_svc.bancos_dos_testadores(conn, settings):  # migra as contas existentes
+        outro = conectar(banco)
+        migrar(outro)
+        outro.close()
+    contas = contas_svc.Gerenciador(settings, conn)
+
     transcritor = (
         WhisperLocal(settings.whisper_modelo, settings.whisper_device)
         if settings.whisper_modelo
@@ -55,6 +62,7 @@ def main(argv: list[str] | None = None) -> int:
         hora_avisos=time(hora, minuto, tzinfo=settings.tz),
         comprovantes_dir=settings.comprovantes_dir,
         db_path=settings.db_path,
+        contas=contas,
     )
     if args.check:
         log.info("configuração ok")
